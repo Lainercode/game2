@@ -1141,11 +1141,20 @@
       localStorage.setItem('bowl_total_score', String(totalAllTime));
       checkPartyTrigger();
 
-      // Шар катится по ковролину вдоль края дорожки и останавливается до красной линии фола
+      // Шар катится по правому краю ковролина и останавливается до красной линии фола,
+      // не сливаясь с уже лежащими там шарами (выстраивается в ряд за ними)
       const ball = activeBall;
-      const carpetX = LANE_XS[currentLaneIdx] - (LANE_W / 2 + 0.55);
+      const carpetX = LANE_XS[currentLaneIdx] + (LANE_W / 2 + 0.55);
+      const minSpacing = BALL_R * 2 + 0.03;
+      let targetZ = LANE_Z_START - 1.35;
+      for (const other of lane.rackBalls) {
+        if (other === ball) continue;
+        if (Math.abs(other.position.x - carpetX) < BALL_R * 1.8 && Math.abs(other.position.z - targetZ) < minSpacing) {
+          targetZ = Math.min(targetZ, other.position.z - minSpacing);
+        }
+      }
       const returnStart = new THREE.Vector3(carpetX, BALL_R + 0.01, LANE_Z_END + 1.4);
-      const stopOnCarpet = new THREE.Vector3(carpetX, BALL_R + 0.01, LANE_Z_START + 0.65);
+      const stopOnCarpet = new THREE.Vector3(carpetX, BALL_R + 0.01, targetZ);
       ball.position.copy(returnStart);
       returnAnim = { ball, from: returnStart, to: stopOnCarpet, t: 0 };
 
