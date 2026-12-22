@@ -10,8 +10,7 @@
     canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 
     #hud {
-      position: fixed; top: 10px; left: 10px; display: flex; flex-wrap: wrap; gap: 7px; z-index: 12; pointer-events: none;
-      max-width: calc(100vw - 20px);
+      position: fixed; top: 10px; left: 10px; right: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 7px; z-index: 12; pointer-events: none;
     }
     .pill {
       background: rgba(12, 14, 26, 0.84); border: 1px solid rgba(255,255,255,0.16);
@@ -20,6 +19,14 @@
     .pill.accent { border-color: rgba(244, 114, 182, 0.6); color: #fbcfe8; font-weight: 600; }
     .pill.buff { border-color: rgba(56, 189, 248, 0.6); color: #bae6fd; }
     .pill.drunk { border-color: rgba(251, 146, 60, 0.65); color: #fed7aa; }
+    .pill.party { border-color: rgba(250, 204, 21, 0.85); color: #fef08a; font-weight: 700; }
+
+    #mute-btn {
+      margin-left: auto; pointer-events: auto;
+      background: rgba(24, 28, 46, 0.92); color: #fde68a; border: 1px solid rgba(250, 204, 21, 0.55);
+      padding: 6px 12px; border-radius: 9px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    #mute-btn.muted { color: #fca5a5; border-color: rgba(248, 113, 113, 0.65); }
 
     #throw-ui {
       position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
@@ -123,8 +130,11 @@
 
   <div id="hud">
     <div class="pill accent" id="score-pill">Вы: 0 | Соперник: 0 | Фрейм 1/10</div>
+    <div class="pill" id="record-pill">Рекорд: 0 | Общий: 0</div>
     <div class="pill" id="music-pill">🎵 Клубный фанк</div>
+    <div class="pill party" id="party-pill" style="display:none;">🎉 СВЕТОМУЗЫКА 2:00</div>
     <div class="pill" id="effect-pill" style="display:none;"></div>
+    <button id="mute-btn" type="button">🔊 Звук вкл</button>
   </div>
 
   <div id="toast"></div>
@@ -227,52 +237,103 @@
     }
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x110e20);
-    scene.fog = new THREE.FogExp2(0x110e20, 0.015);
+    scene.background = new THREE.Color(0x090d1c);
+    scene.fog = new THREE.FogExp2(0x090d1c, 0.011);
 
-    const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.08, 80);
-    camera.position.set(0, 1.65, 5.8);
+    const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.08, 120);
+    camera.position.set(0, 1.65, 6.2);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(innerWidth, innerHeight);
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.14;
     renderer.shadowMap.enabled = true;
     document.body.appendChild(renderer.domElement);
 
-    scene.add(new THREE.AmbientLight(0x8fa3d4, 0.72));
-    const clubWarm = new THREE.PointLight(0xffb86c, 18, 22, 1.2);
+    const ambientLight = new THREE.AmbientLight(0x8fa3d4, 0.74);
+    scene.add(ambientLight);
+    const clubWarm = new THREE.PointLight(0xffb86c, 18, 24, 1.2);
     clubWarm.position.set(0, 4.4, 3.5);
     scene.add(clubWarm);
 
-    const neonPink = new THREE.PointLight(0xf472b6, 16, 18, 1.2);
+    const neonPink = new THREE.PointLight(0xf472b6, 18, 22, 1.2);
     neonPink.position.set(8.2, 3.1, 3.0);
     scene.add(neonPink);
 
-    const neonBlue = new THREE.PointLight(0x38bdf8, 18, 24, 1.2);
+    const neonBlue = new THREE.PointLight(0x38bdf8, 20, 26, 1.2);
     neonBlue.position.set(0, 3.8, -10.5);
     scene.add(neonBlue);
 
+    // === УЛИЦА ЗА ПАНОРАМНЫМИ ОКНАМИ: НОЧЬ, ФОНАРИ, СНЕГ ===
+    const snowGround = new THREE.Mesh(
+      new THREE.BoxGeometry(80, 0.3, 60),
+      new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.95 })
+    );
+    snowGround.position.set(0, -0.25, 22);
+    scene.add(snowGround);
+
+    const streetLampLights = [];
+    for (const lx of [-17, -7, 3, 13]) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 5.4, 8), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 }));
+      pole.position.set(lx, 2.5, 16.5);
+      scene.add(pole);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      bulb.position.set(lx, 5.2, 16.5);
+      scene.add(bulb);
+      const lampLight = new THREE.PointLight(0xffdf9e, 26, 20, 1.3);
+      lampLight.position.set(lx, 4.8, 16.5);
+      scene.add(lampLight);
+      streetLampLights.push(lampLight);
+    }
+
+    // Падающий снег за окнами
+    const SNOW_COUNT = 550;
+    const snowPositions = new Float32Array(SNOW_COUNT * 3);
+    for (let i = 0; i < SNOW_COUNT; i++) {
+      snowPositions[i * 3] = (Math.random() - 0.5) * 38;
+      snowPositions[i * 3 + 1] = Math.random() * 11;
+      snowPositions[i * 3 + 2] = 10.2 + Math.random() * 16;
+    }
+    const snowGeo = new THREE.BufferGeometry();
+    snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
+    const snowPoints = new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: 0xf8fafc, size: 0.16, transparent: true, opacity: 0.88 }));
+    scene.add(snowPoints);
+
+    // === СТЕНЫ КЛУБА, ДВЕРИ И ПАНОРАМНЫЕ ОКНА НА УЛИЦУ ===
     const carpetMat = new THREE.MeshStandardMaterial({ map: makeCarpetTex(), roughness: 0.92 });
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x1a172c, roughness: 0.85 });
+    const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.22, roughness: 0.1, metalness: 0.1 });
     const woodLaneMat = new THREE.MeshStandardMaterial({ map: makeWoodLaneTex(), roughness: 0.22, metalness: 0.08 });
     const gutterMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.4, metalness: 0.5 });
 
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(22, 0.2, 32), carpetMat);
-    floor.position.set(0, -0.1, -6.5); floor.receiveShadow = true; scene.add(floor);
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(22, 0.2, 32.5), carpetMat);
+    floor.position.set(0, -0.1, -6.2); floor.receiveShadow = true; scene.add(floor);
 
-    const ceil = new THREE.Mesh(new THREE.BoxGeometry(22, 0.2, 32), new THREE.MeshStandardMaterial({ color: 0x12101d, roughness: 0.9 }));
-    ceil.position.set(0, 4.8, -6.5); scene.add(ceil);
+    const ceil = new THREE.Mesh(new THREE.BoxGeometry(22, 0.2, 32.5), new THREE.MeshStandardMaterial({ color: 0x12101d, roughness: 0.9 }));
+    ceil.position.set(0, 4.8, -6.2); scene.add(ceil);
 
     const addWall = (w, h, d, x, y, z) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
       m.position.set(x, y, z); scene.add(m);
     };
     addWall(22, 4.8, 0.3, 0, 2.4, -22.2);
-    addWall(22, 4.8, 0.3, 0, 2.4, 9.2);
-    addWall(0.3, 4.8, 32, -11, 2.4, -6.5);
-    addWall(0.3, 4.8, 32, 11, 2.4, -6.5);
+    addWall(0.3, 4.8, 32.5, -11, 2.4, -6.2);
+    addWall(0.3, 4.8, 32.5, 11, 2.4, -6.2);
+
+    // Передняя стена с панорамными окнами и двумя дверями на улицу
+    addWall(22, 0.85, 0.3, 0, 0.42, 9.6);
+    addWall(22, 0.95, 0.3, 0, 4.32, 9.6);
+    for (const wx of [-7.4, -3.6, 3.6, 7.4]) {
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.05), glassMat);
+      pane.position.set(wx, 2.35, 9.6);
+      scene.add(pane);
+    }
+    for (const dx of [-1.2, 1.2]) {
+      const door = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.95, 0.14), new THREE.MeshStandardMaterial({ color: 0x3b2419, roughness: 0.5 }));
+      door.position.set(dx, 2.32, 9.6);
+      scene.add(door);
+    }
 
     const neonMat1 = new THREE.MeshBasicMaterial({ color: 0xf472b6 });
     const neonMat2 = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
@@ -282,6 +343,7 @@
       scene.add(strip);
     }
 
+    // === ПЕРСОНАЖИ (ЛЮДИ) ===
     function createHumanMesh(shirtColor, pantsColor, skinColor, hairColor) {
       const g = new THREE.Group();
       const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.65 });
@@ -313,6 +375,7 @@
       return g;
     }
 
+    // === ДОРОЖКИ И СОПЕРНИКИ ===
     const lanes = [];
     const clickableObjects = [];
     let currentLaneIdx = 1;
@@ -369,22 +432,17 @@
 
     function buildPinPositions(laneX) {
       const arr = [];
-      const rowSp = 0.27;
-      const colSp = 0.305;
+      const rowSp = 0.27, colSp = 0.305;
       for (let r = 0; r < 4; r++) {
-        for (let c = 0; c <= r; c++) {
-          arr.push({ x: laneX + (c - r / 2) * colSp, z: PIN_DECK_Z - r * rowSp });
-        }
+        for (let c = 0; c <= r; c++) arr.push({ x: laneX + (c - r / 2) * colSp, z: PIN_DECK_Z - r * rowSp });
       }
       return arr;
     }
 
     for (let i = 0; i < LANE_XS.length; i++) {
       const lx = LANE_XS[i];
-
       const deck = new THREE.Mesh(new THREE.BoxGeometry(LANE_W, 0.08, LANE_LEN), woodLaneMat);
-      deck.position.set(lx, 0.04, (LANE_Z_START + LANE_Z_END) / 2);
-      deck.receiveShadow = true; scene.add(deck);
+      deck.position.set(lx, 0.04, (LANE_Z_START + LANE_Z_END) / 2); deck.receiveShadow = true; scene.add(deck);
 
       const approach = new THREE.Mesh(new THREE.BoxGeometry(LANE_W + 0.5, 0.08, APPROACH_LEN), new THREE.MeshStandardMaterial({ color: 0x9f7443, roughness: 0.4 }));
       approach.position.set(lx, 0.04, LANE_Z_START + APPROACH_LEN / 2); scene.add(approach);
@@ -410,9 +468,7 @@
         const home = new THREE.Vector3(lx + 0.85, 0.72, LANE_Z_START + 0.65 + b * 0.42);
         bm.position.copy(home);
         bm.userData = { interactType: 'ball', laneIdx: i, home, color: ballColors[b] };
-        scene.add(bm);
-        rackBalls.push(bm);
-        clickableObjects.push(bm);
+        scene.add(bm); rackBalls.push(bm); clickableObjects.push(bm);
       }
 
       const sb = createScoreboardCanvas();
@@ -420,85 +476,112 @@
       sbMesh.position.set(lx, 3.05, LANE_Z_START - 2.6); scene.add(sbMesh);
       drawScoreboard(sb, `LANE ${i + 1}`, [], 0, 1);
 
-      const pinPos = buildPinPositions(lx);
-      const pins = pinPos.map(p => {
+      const pins = buildPinPositions(lx).map(p => {
         const m = createPinMesh();
         m.position.set(p.x, 0.08, p.z);
         m.userData = { homeX: p.x, homeZ: p.z, down: false, vx: 0, vz: 0, vr: 0 };
-        scene.add(m);
-        return m;
+        scene.add(m); return m;
       });
 
       const rivalColors = [0xef4444, 0x22c55e, 0xa855f7, 0xf97316];
       const rivalMesh = createHumanMesh(rivalColors[i], 0x1f2937, 0xe8b990, 0x291d16);
-      rivalMesh.position.set(lx - 0.82, 0, LANE_Z_START + 2.0);
-      rivalMesh.rotation.y = Math.PI;
-      scene.add(rivalMesh);
+      rivalMesh.position.set(lx - 0.82, 0, LANE_Z_START + 2.0); rivalMesh.rotation.y = Math.PI; scene.add(rivalMesh);
 
-      lanes.push({
-        x: lx, pins, rackBalls, sb, rivalMesh,
-        playerScores: [], rivalScores: [], playerTotal: 0, rivalTotal: 0, frame: 1
-      });
+      lanes.push({ x: lx, pins, rackBalls, sb, rivalMesh, playerScores: [], rivalScores: [], playerTotal: 0, rivalTotal: 0, frame: 1 });
     }
 
+    // === БАР, СТОЛИКИ И СИДЯЩИЕ ГОСТИ ===
     const barCounter = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.08, 6.8), new THREE.MeshStandardMaterial({ color: 0x3b2316, roughness: 0.4 }));
     barCounter.position.set(8.1, 0.54, 2.8); scene.add(barCounter);
-
     const barTop = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 7.0), new THREE.MeshStandardMaterial({ color: 0x1f120b, roughness: 0.25, metalness: 0.2 }));
     barTop.position.set(8.1, 1.12, 2.8); scene.add(barTop);
 
-    const barSignC = document.createElement('canvas'); barSignC.width = 256; barSignC.height = 80;
-    const bsx = barSignC.getContext('2d');
-    bsx.fillStyle = '#12081a'; bsx.fillRect(0, 0, 256, 80);
-    bsx.fillStyle = '#f472b6'; bsx.font = 'bold 48px sans-serif'; bsx.fillText('BAR', 74, 58);
-    const barSign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.8), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(barSignC) }));
-    barSign.position.set(10.7, 3.1, 2.8); barSign.rotation.y = -Math.PI / 2; scene.add(barSign);
-
     const bartender = createHumanMesh(0x111827, 0x0f172a, 0xf1c27d, 0x1c1917);
-    bartender.position.set(9.2, 0, 2.8);
-    bartender.rotation.y = -Math.PI / 2;
-    bartender.userData.interactType = 'bartender';
-    scene.add(bartender);
-    clickableObjects.push(bartender);
+    bartender.position.set(9.2, 0, 2.8); bartender.rotation.y = -Math.PI / 2;
+    bartender.userData.interactType = 'bartender'; scene.add(bartender); clickableObjects.push(bartender);
+
+    const seatedDrinkers = [];
+    const tableCoords = [[-7.6, 5.2], [-3.8, 5.4], [0.2, 5.4], [4.2, 5.2]];
+    const tableMat = new THREE.MeshStandardMaterial({ color: 0x2b1d16, roughness: 0.45 });
+    const glassDrinkMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.2, transparent: true, opacity: 0.85 });
+
+    tableCoords.forEach(([tx, tz], idx) => {
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.08, 16), tableMat);
+      top.position.set(tx, 0.78, tz); scene.add(top);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 0.76, 10), new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5 }));
+      leg.position.set(tx, 0.38, tz); scene.add(leg);
+
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.14, 10), glassDrinkMat);
+      cup.position.set(tx + 0.22, 0.89, tz - 0.1); scene.add(cup);
+
+      const guest = createHumanMesh([0x38bdf8, 0xf472b6, 0x22c55e, 0xfacc15][idx], 0x1e293b, 0xedc49b, 0x291d16);
+      guest.position.set(tx - 0.68, 0, tz + 0.28);
+      guest.rotation.y = Math.PI / 2;
+      // Посадка: опускаем корпус и сгибаем ноги
+      guest.position.y = -0.34;
+      guest.userData.parts.legL.rotation.x = -Math.PI / 2.2;
+      guest.userData.parts.legR.rotation.x = -Math.PI / 2.2;
+      scene.add(guest);
+      seatedDrinkers.push({ guest, cup, phase: idx * 1.7, drinks: idx % 2 === 0 });
+    });
 
     const npcWalkers = [];
     const npcShirts = [0x3b82f6, 0xa855f7, 0x10b981, 0xf59e0b, 0xec4899];
     for (let i = 0; i < 5; i++) {
       const npc = createHumanMesh(npcShirts[i], 0x1e293b, 0xedc49b, 0x3b2f2f);
       npc.position.set(-7 + i * 3.1, 0, 2.4 + (i % 3) * 1.3);
-      npc.userData = { ...npc.userData, minX: -7.5, maxX: 6.2, dir: i % 2 === 0 ? 1 : -1, speed: 0.9 + (i % 3) * 0.25, phase: i * 1.3 };
-      scene.add(npc);
-      npcWalkers.push(npc);
+      npc.userData = { ...npc.userData, minX: -8.5, maxX: 7.0, dir: i % 2 === 0 ? 1 : -1, speed: 0.9 + (i % 3) * 0.25, phase: i * 1.3 };
+      scene.add(npc); npcWalkers.push(npc);
     }
 
-    let audioCtx = null, musicTrackIdx = 0, musicInterval = null;
+    // === АУДИО, ОТКЛЮЧЕНИЕ ЗВУКА И РЕЖИМ СВЕТОМУЗЫКИ (2 МИНУТЫ КАЖДЫЕ 100 ОЧКОВ) ===
+    let audioCtx = null, musicTrackIdx = 0, musicInterval = null, muted = false;
+    let partyTimer = 0, nextPartyThreshold = 100;
+    let bestScore = Number(localStorage.getItem('bowl_best_score') || 0);
+    let totalAllTime = Number(localStorage.getItem('bowl_total_score') || 0);
+
     const TRACK_NAMES = ['Клубный фанк', 'Неоновый чилл', 'Диско-ритм'];
+    const PARTY_TRACK_NAME = '🎉 Весёлый драйв';
+
+    const muteBtn = document.getElementById('mute-btn');
+    muteBtn.onclick = () => {
+      muted = !muted;
+      muteBtn.textContent = muted ? '🔇 Звук выкл' : '🔊 Звук вкл';
+      muteBtn.classList.toggle('muted', muted);
+      if (muted && 'speechSynthesis' in window) {
+        try { window.speechSynthesis.cancel(); } catch {}
+      }
+    };
 
     function initAudio() {
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       if (audioCtx.state === 'suspended') audioCtx.resume();
       if (!musicInterval) {
-        const patterns = [[110, 130.8, 146.8, 164.8], [98, 123.5, 146.8, 196], [130.8, 164.8, 196, 220]];
+        const normalPatterns = [[110, 130.8, 146.8, 164.8], [98, 123.5, 146.8, 196], [130.8, 164.8, 196, 220]];
+        const partyPatterns = [261.6, 329.6, 392.0, 523.2, 440.0, 392.0, 329.6, 392.0];
         let step = 0;
         musicInterval = setInterval(() => {
-          if (!audioCtx || audioCtx.state !== 'running') return;
+          if (muted || !audioCtx || audioCtx.state !== 'running') return;
           const now = audioCtx.currentTime;
-          const freq = patterns[musicTrackIdx][step % 4];
+          const isParty = partyTimer > 0;
+          const freq = isParty ? partyPatterns[step % partyPatterns.length] : normalPatterns[musicTrackIdx][step % 4];
           const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
-          o.type = 'triangle'; o.frequency.value = freq;
-          g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(0.065, now + 0.02); g.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+          o.type = isParty ? 'sawtooth' : 'triangle'; o.frequency.value = freq;
+          g.gain.setValueAtTime(0.001, now);
+          g.gain.linearRampToValueAtTime(isParty ? 0.08 : 0.065, now + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.001, now + (isParty ? 0.22 : 0.36));
           o.connect(g).connect(audioCtx.destination); o.start(now); o.stop(now + 0.38);
           step++;
-          if (step % 32 === 0) {
-            musicTrackIdx = (musicTrackIdx + 1) % patterns.length;
+          if (!isParty && step % 32 === 0) {
+            musicTrackIdx = (musicTrackIdx + 1) % normalPatterns.length;
             document.getElementById('music-pill').textContent = `🎵 ${TRACK_NAMES[musicTrackIdx]}`;
           }
-        }, 420);
+        }, 320);
       }
     }
 
     function playRollSound() {
-      if (!audioCtx) return;
+      if (muted || !audioCtx) return;
       const now = audioCtx.currentTime;
       const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
       o.type = 'sine'; o.frequency.setValueAtTime(58, now); o.frequency.linearRampToValueAtTime(42, now + 1.2);
@@ -507,7 +590,7 @@
     }
 
     function playPinStrikeSound(count) {
-      if (!audioCtx) return;
+      if (muted || !audioCtx) return;
       const now = audioCtx.currentTime;
       for (let i = 0; i < Math.min(8, Math.max(2, count)); i++) {
         const t = now + i * 0.035;
@@ -529,12 +612,12 @@
 
     function speakLine(text) {
       showToast(text);
+      if (muted) return;
       if ('speechSynthesis' in window) {
         try {
           const u = new SpeechSynthesisUtterance(text);
           u.lang = 'ru-RU'; u.rate = 1.02; u.pitch = 0.96; u.volume = 0.35;
-          window.speechSynthesis.cancel();
-          window.speechSynthesis.speak(u);
+          window.speechSynthesis.cancel(); window.speechSynthesis.speak(u);
         } catch {}
       }
     }
@@ -544,6 +627,8 @@
     let effectType = null, effectTime = 0, rivalTimer = 11;
 
     const scorePill = document.getElementById('score-pill');
+    const recordPill = document.getElementById('record-pill');
+    const partyPill = document.getElementById('party-pill');
     const effectPill = document.getElementById('effect-pill');
     const throwUI = document.getElementById('throw-ui');
     const barModal = document.getElementById('bar-modal');
@@ -551,15 +636,35 @@
 
     function currentLane() { return lanes[currentLaneIdx]; }
 
+    function checkPartyTrigger() {
+      if (totalAllTime >= nextPartyThreshold) {
+        partyTimer = 120; // 2 минуты
+        nextPartyThreshold += 100;
+        document.getElementById('music-pill').textContent = PARTY_TRACK_NAME;
+        speakLine('Общий счёт достиг сотни! Включаем светомузыку на две минуты!');
+      }
+    }
+
     function updateHud() {
       const l = currentLane();
+      if (l.playerTotal > bestScore) {
+        bestScore = l.playerTotal;
+        localStorage.setItem('bowl_best_score', String(bestScore));
+      }
       scorePill.textContent = `Вы: ${l.playerTotal} | Соперник: ${l.rivalTotal} | Фрейм ${l.frame}/10`;
+      recordPill.textContent = `Рекорд: ${bestScore} | Общий: ${totalAllTime}`;
+      if (partyTimer > 0) {
+        const sec = Math.ceil(partyTimer);
+        const m = Math.floor(sec / 60), s = sec % 60;
+        partyPill.style.display = 'block';
+        partyPill.textContent = `🎉 СВЕТОМУЗЫКА ${m}:${String(s).padStart(2, '0')}`;
+      } else {
+        partyPill.style.display = 'none';
+      }
       if (effectType && effectTime > 0) {
         effectPill.style.display = 'block';
         effectPill.className = 'pill ' + (effectType === 'drunk' ? 'drunk' : 'buff');
-        effectPill.textContent = effectType === 'drunk'
-          ? `Бурбон: шатает (${Math.ceil(effectTime)}с)`
-          : `Эспрессо: точность + (${Math.ceil(effectTime)}с)`;
+        effectPill.textContent = effectType === 'drunk' ? `Бурбон: шатает (${Math.ceil(effectTime)}с)` : `Эспрессо: точность + (${Math.ceil(effectTime)}с)`;
       } else effectPill.style.display = 'none';
     }
 
@@ -577,8 +682,7 @@
       yaw = 0; pitch = -0.08;
       camera.position.set(LANE_XS[currentLaneIdx], 1.55, LANE_Z_START + 2.3);
       ball.position.set(LANE_XS[currentLaneIdx] + 0.16, 0.92, LANE_Z_START + 1.35);
-      throwUI.style.display = 'flex';
-      updateHud();
+      throwUI.style.display = 'flex'; updateHud();
     }
 
     function leaveLaneMode() {
@@ -594,8 +698,7 @@
       if (effectType === 'drunk') drift += (Math.random() - 0.5) * 2.2;
       if (effectType === 'focus') drift *= 0.25;
       activeBall.position.set(LANE_XS[currentLaneIdx], BALL_R + 0.08, LANE_Z_START + 0.35);
-      ballVel.set(drift, 0, -speed);
-      playRollSound();
+      ballVel.set(drift, 0, -speed); playRollSound();
     }
 
     function openEndModal() {
@@ -627,6 +730,9 @@
       for (const p of lane.pins) if (p.userData.down) knocked++;
       if (knocked > 0) playPinStrikeSound(knocked);
       lane.playerTotal += knocked; lane.playerScores.push(knocked);
+      totalAllTime += knocked;
+      localStorage.setItem('bowl_total_score', String(totalAllTime));
+      checkPartyTrigger();
       drawScoreboard(lane.sb, `LANE ${currentLaneIdx + 1}`, lane.playerScores, lane.playerTotal, lane.frame);
       if (knocked === 10) speakLine('Страйк! Вот это бросок!');
       else if (knocked >= 7) speakLine('Отлично, почти все кегли!');
@@ -665,6 +771,7 @@
       initAudio();
       document.getElementById('start-overlay').style.display = 'none';
       playing = true;
+      updateHud();
       speakLine('Добро пожаловать в боулинг клуб! Нажми на шар, чтобы встать на дорожку.');
     };
 
@@ -692,22 +799,48 @@
       ptrId = null; holdWalk = false;
     });
 
+    updateHud();
     let prev = performance.now();
     function loop(now) {
       requestAnimationFrame(loop);
       const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
+
+      // Снегопад за окнами
+      const pos = snowGeo.attributes.position.array;
+      for (let i = 0; i < SNOW_COUNT; i++) {
+        pos[i * 3 + 1] -= dt * (1.8 + (i % 3) * 0.5);
+        pos[i * 3] += Math.sin(now * 0.001 + i) * dt * 0.4;
+        if (pos[i * 3 + 1] < 0) pos[i * 3 + 1] = 10.5;
+      }
+      snowGeo.attributes.position.needsUpdate = true;
+
+      // Таймер светомузыки на 2 минуты
+      if (partyTimer > 0) {
+        partyTimer = Math.max(0, partyTimer - dt);
+        const hue = (now * 0.0015) % 1;
+        neonPink.color.setHSL(hue, 0.95, 0.58);
+        neonBlue.color.setHSL((hue + 0.5) % 1, 0.95, 0.58);
+        clubWarm.color.setHSL((hue + 0.25) % 1, 0.9, 0.6);
+        if (partyTimer === 0) {
+          neonPink.color.setHex(0xf472b6); neonBlue.color.setHex(0x38bdf8); clubWarm.color.setHex(0xffb86c);
+          document.getElementById('music-pill').textContent = `🎵 ${TRACK_NAMES[musicTrackIdx]}`;
+        }
+        updateHud();
+      }
+
       if (playing && effectType) { effectTime -= dt; if (effectTime <= 0) { effectType = null; effectTime = 0; } updateHud(); }
       const drunkSway = effectType === 'drunk' ? Math.sin(now * 0.004) * 0.05 : 0;
       camera.rotation.order = 'YXZ'; camera.rotation.y = yaw + drunkSway * 0.4; camera.rotation.x = pitch; camera.rotation.z = drunkSway;
 
+      // Перемещение по всему клубу (включая зал со столиками и зону у окон)
       if (playing && !inLaneMode && barModal.style.display !== 'flex' && endModal.style.display !== 'flex') {
         if (ptrId !== null && (now - startTime) > 550) holdWalk = true;
         const fwd = ((keys['KeyW'] || keys['ArrowUp'] || holdWalk) ? 1 : 0) - ((keys['KeyS'] || keys['ArrowDown']) ? 1 : 0);
         const side = ((keys['KeyD'] || keys['ArrowRight']) ? 1 : 0) - ((keys['KeyA'] || keys['ArrowLeft']) ? 1 : 0);
         if (fwd || side) {
-          const v = new THREE.Vector3(side, 0, -fwd).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).multiplyScalar(3.4 * dt);
-          camera.position.x = Math.max(-9.8, Math.min(7.2, camera.position.x + v.x));
-          camera.position.z = Math.max(-1.6, Math.min(8.2, camera.position.z + v.z));
+          const v = new THREE.Vector3(side, 0, -fwd).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).multiplyScalar(3.6 * dt);
+          camera.position.x = Math.max(-10.1, Math.min(8.6, camera.position.x + v.x));
+          camera.position.z = Math.max(-17.0, Math.min(8.8, camera.position.z + v.z));
         }
       }
 
@@ -730,6 +863,15 @@
         returnAnim.t += dt * 0.75;
         returnAnim.ball.position.lerpVectors(returnAnim.from, returnAnim.to, Math.min(1, returnAnim.t));
         if (returnAnim.t >= 1) returnAnim = null;
+      }
+
+      // Сидящие гости за столиками: пьют напитки и общаются
+      for (const s of seatedDrinkers) {
+        s.guest.rotation.y = Math.PI / 2 + Math.sin(now * 0.002 + s.phase) * 0.22;
+        if (s.drinks) {
+          const lift = Math.max(0, Math.sin(now * 0.0016 + s.phase)) * 0.28;
+          s.guest.userData.parts.armR.rotation.x = -lift * 2.2;
+        }
       }
 
       for (const npc of npcWalkers) {
