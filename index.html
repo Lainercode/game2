@@ -1141,13 +1141,13 @@
       localStorage.setItem('bowl_total_score', String(totalAllTime));
       checkPartyTrigger();
 
-      // Шар катится по левому краю дорожки назад и останавливается на белой метке перед красной линией
+      // Шар катится по ковролину вдоль края дорожки и останавливается до красной линии фола
       const ball = activeBall;
-      const sideX = LANE_XS[currentLaneIdx] - (LANE_W / 2 + 0.18);
-      const returnStart = new THREE.Vector3(sideX, BALL_R + 0.04, LANE_Z_END + 1.2);
-      const stopBeforeRedLine = new THREE.Vector3(sideX, BALL_R + 0.04, LANE_Z_START + 0.65);
+      const carpetX = LANE_XS[currentLaneIdx] - (LANE_W / 2 + 0.55);
+      const returnStart = new THREE.Vector3(carpetX, BALL_R + 0.01, LANE_Z_END + 1.4);
+      const stopOnCarpet = new THREE.Vector3(carpetX, BALL_R + 0.01, LANE_Z_START + 0.65);
       ball.position.copy(returnStart);
-      returnAnim = { ball, from: returnStart, to: stopBeforeRedLine, t: 0 };
+      returnAnim = { ball, from: returnStart, to: stopOnCarpet, t: 0 };
 
       let message = '', shouldResetPins = false, finishGame = false;
       if (lane.frame < 10) {
