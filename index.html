@@ -67,7 +67,6 @@
     .lane-grid, .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .btn-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px; }
 
-    /* Рулетка: колесо неподвижно, крутится только шарик и попадает точно в полоску сектора */
     .roul-felt {
       background: radial-gradient(circle at 50% 35%, #15803d, #052e16 85%);
       border: 3px solid #ca8a04; border-radius: 14px; padding: 10px;
@@ -79,17 +78,13 @@
       background: #0b1120; overflow: hidden;
     }
     #roul-canvas { width: 100%; height: 100%; display: block; }
-    .chip-bar {
-      display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; width: 100%;
-    }
+    .chip-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; width: 100%; }
     .chip-pick {
       padding: 4px 7px; border-radius: 999px; border: 1px solid rgba(250,204,21,0.5);
       background: rgba(15, 23, 42, 0.9); color: #fde68a; font-size: 11px; font-weight: 700; cursor: pointer;
     }
     .chip-pick.active { background: #eab308; color: #0f172a; border-color: #fff; }
-    .roul-grid {
-      display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; width: 100%;
-    }
+    .roul-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; width: 100%; }
     .bet-cell {
       position: relative; padding: 6px 2px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.28);
       font-size: 11px; font-weight: 700; color: #fff; cursor: pointer;
@@ -254,9 +249,10 @@
         <div class="reel" id="reel-1">🍋</div>
         <div class="reel" id="reel-2">7️⃣</div>
       </div>
-      <p style="font-size:13px;color:#fef08a;" id="slot-result">Ставка: 25 фишек</p>
+      <div class="chip-bar" id="slot-chip-bar"></div>
+      <p style="font-size:13px;color:#fef08a;" id="slot-result">Ставка: 10 фишек</p>
       <div class="btn-row">
-        <button class="btn gold" id="slot-spin">Крутить (-25)</button>
+        <button class="btn gold" id="slot-spin">Крутить (-10)</button>
         <button class="btn" id="close-slot">Закрыть</button>
       </div>
     </div>
@@ -270,9 +266,10 @@
         <div style="font-size:11px;color:#bbf7d0;">Карты на столе (нажми на карту, чтобы удержать)</div>
         <div class="cards-row" id="poker-cards"></div>
       </div>
-      <p style="font-size:13px;color:#fef08a;" id="poker-result">Раздача: 50 фишек. Собери пару, стрит, флеш или каре.</p>
+      <div class="chip-bar" id="poker-chip-bar"></div>
+      <p style="font-size:13px;color:#fef08a;" id="poker-result">Ставка: 10 фишек. Собери пару, стрит, флеш или каре.</p>
       <div class="btn-row">
-        <button class="btn gold" id="poker-deal">Раздать / Обменять</button>
+        <button class="btn gold" id="poker-deal">Раздать (-10)</button>
         <button class="btn" id="close-poker">Встать из-за стола</button>
       </div>
     </div>
@@ -351,6 +348,7 @@
     const neonPink = new THREE.PointLight(0xf472b6, 18, 22, 1.2); neonPink.position.set(8.2, 3.1, 3.0); scene.add(neonPink);
     const neonBlue = new THREE.PointLight(0x38bdf8, 20, 26, 1.2); neonBlue.position.set(0, 3.8, -10.5); scene.add(neonBlue);
 
+    // Улица и фонари
     const snowGround = new THREE.Mesh(new THREE.BoxGeometry(80, 0.3, 60), new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.95 }));
     snowGround.position.set(0, -0.25, 22); scene.add(snowGround);
     for (const lx of [-17, -7, 3, 13]) {
@@ -373,7 +371,6 @@
 
     const carpetMat = new THREE.MeshStandardMaterial({ map: makeCarpetTex('#18142b'), roughness: 0.92 });
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x1a172c, roughness: 0.85 });
-    const windowGlassMat = new THREE.MeshPhysicalMaterial({ color: 0xcbeafe, transparent: true, opacity: 0.28, roughness: 0.08, metalness: 0.15, side: THREE.DoubleSide });
     const frameMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.5 });
     const woodLaneMat = new THREE.MeshStandardMaterial({ map: makeWoodLaneTex(), roughness: 0.22, metalness: 0.08 });
     const gutterMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.4, metalness: 0.5 });
@@ -396,31 +393,51 @@
     const casinoDoorSign = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 0.65), new THREE.MeshBasicMaterial({ map: makeSignTex('🎰 КАЗИНО', '#fde68a', '#1c0e12') }));
     casinoDoorSign.position.set(10.68, 3.55, -6.8); casinoDoorSign.rotation.y = -Math.PI / 2; scene.add(casinoDoorSign);
 
-    addWall(22, 4.8, 0.32, 0, 2.4, 9.6);
-    for (const wx of [-7.4, -3.6, 3.6, 7.4]) {
-      const pane = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.2, 0.08), windowGlassMat); pane.position.set(wx, 2.15, 9.44); scene.add(pane);
-      addWall(0.12, 2.2, 0.16, wx - 1.6, 2.15, 9.44, frameMat);
-      addWall(0.12, 2.2, 0.16, wx + 1.6, 2.15, 9.44, frameMat);
-      addWall(3.32, 0.12, 0.16, wx, 3.25, 9.44, frameMat);
-      addWall(3.32, 0.12, 0.16, wx, 1.05, 9.44, frameMat);
+    // Фасадная стена с окнами вплотную к дверям (без заглушек в проёмах)
+    addWall(22, 1.05, 0.32, 0, 0.525, 9.6);
+    addWall(22, 1.55, 0.32, 0, 4.025, 9.6);
+    addWall(1.7, 2.2, 0.32, -10.15, 2.15, 9.6);
+    addWall(1.7, 2.2, 0.32, 10.15, 2.15, 9.6);
+
+    const glassLineMat = new THREE.MeshBasicMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false });
+    // Левые окна вплотную к двери (-9.3 .. -1.58)
+    for (const wx of [-7.4, -3.54]) {
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(3.84, 2.2), glassLineMat);
+      pane.position.set(wx, 2.15, 9.6); scene.add(pane);
     }
+    // Правые окна вплотную к двери (1.58 .. 9.3)
+    for (const wx of [3.54, 7.4]) {
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(3.84, 2.2), glassLineMat);
+      pane.position.set(wx, 2.15, 9.6); scene.add(pane);
+    }
+    // Тонкие переплёты по краям окон
+    for (const fx of [-9.3, -5.46, -1.58, 1.58, 5.46, 9.3]) {
+      addWall(0.08, 2.2, 0.18, fx, 2.15, 9.6, frameMat);
+    }
+    addWall(18.6, 0.08, 0.18, 0, 3.25, 9.6, frameMat);
+    addWall(18.6, 0.08, 0.18, 0, 1.05, 9.6, frameMat);
+
+    // Двери с ручками с обеих сторон (изнутри и с улицы)
     const doorWoodMat = new THREE.MeshStandardMaterial({ color: 0x3b2316, roughness: 0.42, metalness: 0.15 });
     const handleMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.25, metalness: 0.85 });
-    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(3.16, 3.16, 0.26), frameMat);
-    doorFrame.position.set(0, 1.58, 9.44); scene.add(doorFrame);
+    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(3.16, 3.16, 0.32), frameMat);
+    doorFrame.position.set(0, 1.58, 9.6); scene.add(doorFrame);
     for (const dx of [-0.74, 0.74]) {
-      const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.48, 3.04, 0.22), doorWoodMat);
-      leaf.position.set(dx, 1.52, 9.42); leaf.userData = { interactType: 'exit_street' };
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.48, 3.04, 0.24), doorWoodMat);
+      leaf.position.set(dx, 1.52, 9.6); leaf.userData = { interactType: 'exit_street' };
       scene.add(leaf); clickableObjects.push(leaf);
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.2, 0.25), new THREE.MeshStandardMaterial({ color: 0x29170f, roughness: 0.5 }));
-      panel.position.set(dx, 1.15, 9.42); panel.userData = { interactType: 'exit_street' };
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.2, 0.28), new THREE.MeshStandardMaterial({ color: 0x29170f, roughness: 0.5 }));
+      panel.position.set(dx, 1.15, 9.6); panel.userData = { interactType: 'exit_street' };
       scene.add(panel); clickableObjects.push(panel);
-      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.12), handleMat);
-      handle.position.set(dx + (dx < 0 ? 0.58 : -0.58), 1.05, 9.28);
-      scene.add(handle);
+      const handleIn = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.12), handleMat);
+      handleIn.position.set(dx + (dx < 0 ? 0.58 : -0.58), 1.05, 9.42); scene.add(handleIn);
+      const handleOut = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.12), handleMat);
+      handleOut.position.set(dx + (dx < 0 ? 0.58 : -0.58), 1.05, 9.78); scene.add(handleOut);
     }
-    const exitSign = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.56), new THREE.MeshBasicMaterial({ map: makeSignTex('ВЫХОД', '#bae6fd', '#0f172a') }));
-    exitSign.position.set(0, 3.45, 9.26); exitSign.rotation.y = Math.PI; scene.add(exitSign);
+    const exitSignIn = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.56), new THREE.MeshBasicMaterial({ map: makeSignTex('ВЫХОД', '#bae6fd', '#0f172a') }));
+    exitSignIn.position.set(0, 3.45, 9.42); exitSignIn.rotation.y = Math.PI; scene.add(exitSignIn);
+    const exitSignOut = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.62), new THREE.MeshBasicMaterial({ map: makeSignTex('ВХОД', '#fde68a', '#1e1b4b') }));
+    exitSignOut.position.set(0, 3.45, 9.78); scene.add(exitSignOut);
 
     const neonMat1 = new THREE.MeshBasicMaterial({ color: 0xf472b6 });
     const neonMat2 = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
@@ -621,7 +638,6 @@
       scene.add(npc); casinoWalkers.push(npc);
     }
 
-    // Аудио и светомузыка (1 минута без таймера)
     let audioCtx = null, musicTrackIdx = 0, musicInterval = null, muted = false, masterVol = 0.7;
     let partyTimer = 0, nextPartyThreshold = 100;
     let bestScore = Number(localStorage.getItem('bowl_best_score') || 0);
@@ -696,6 +712,7 @@
     function anyModalOpen() { return barModal.style.display === 'flex' || endModal.style.display === 'flex' || roulModal.style.display === 'flex' || slotModal.style.display === 'flex' || pokerModal.style.display === 'flex'; }
 
     const CHIP_DENOMS = [5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+    const BET_DENOMS_10_100 = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
     let selectedChip = 5, roulBets = new Map(), roulSpinning = false, ballAngle = 0, ballRadius = 72;
 
     const roulChipBar = document.getElementById('roul-chip-bar');
@@ -801,20 +818,54 @@
       roulModal.style.display = 'none';
     };
 
+    let slotBet = 10;
+    const slotChipBar = document.getElementById('slot-chip-bar');
+    function syncSlotUi() {
+      document.getElementById('slot-result').textContent = `Ставка: ${slotBet} фишек`;
+      document.getElementById('slot-spin').textContent = `Крутить (-${slotBet})`;
+    }
+    BET_DENOMS_10_100.forEach(val => {
+      const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'chip-pick' + (val === slotBet ? ' active' : '');
+      btn.textContent = String(val);
+      btn.onclick = () => { slotBet = val; slotChipBar.querySelectorAll('.chip-pick').forEach(b => b.classList.remove('active')); btn.classList.add('active'); syncSlotUi(); };
+      slotChipBar.appendChild(btn);
+    });
+    syncSlotUi();
+
     const SLOT_SYMS = ['🍒', '🍋', '🔔', '💎', '7️⃣'];
     document.getElementById('slot-spin').onclick = () => {
-      if (chips < 25) { document.getElementById('slot-result').textContent = 'Не хватает фишек (нужно 25).'; return; }
-      updateChips(-25);
+      if (chips < slotBet) { document.getElementById('slot-result').textContent = `Не хватает фишек (нужно ${slotBet}).`; return; }
+      updateChips(-slotBet);
       const r = [0, 1, 2].map(() => SLOT_SYMS[Math.floor(Math.random() * SLOT_SYMS.length)]);
       r.forEach((s, idx) => document.getElementById(`reel-${idx}`).textContent = s);
-      if (r[0] === r[1] && r[1] === r[2]) { const win = r[0] === '7️⃣' ? 400 : 180; updateChips(win); document.getElementById('slot-result').textContent = `ДЖЕКПОТ! +${win} фишек!`; playPinStrikeSound(8); }
-      else if (r[0] === r[1] || r[1] === r[2] || r[0] === r[2]) { updateChips(45); document.getElementById('slot-result').textContent = 'Две совпали! +45 фишек.'; }
-      else document.getElementById('slot-result').textContent = 'Не повезло, крути ещё.';
+      const mult = slotBet / 10;
+      if (r[0] === r[1] && r[1] === r[2]) { const win = (r[0] === '7️⃣' ? 160 : 72) * mult; updateChips(win); document.getElementById('slot-result').textContent = `ДЖЕКПОТ! +${win} фишек!`; playPinStrikeSound(8); }
+      else if (r[0] === r[1] || r[1] === r[2] || r[0] === r[2]) { const win = 18 * mult; updateChips(win); document.getElementById('slot-result').textContent = `Две совпали! +${win} фишек.`; }
+      else document.getElementById('slot-result').textContent = `Ставка ${slotBet} — не повезло, крути ещё.`;
     };
     document.getElementById('close-slot').onclick = () => slotModal.style.display = 'none';
 
+    let pokerBet = 10;
+    const pokerChipBar = document.getElementById('poker-chip-bar');
     const SUITS = ['♠', '♥', '♦', '♣'], RANKS = ['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
     let pokerHand = [], pokerHeld = [false,false,false,false,false], pokerPhase = 'idle';
+    function syncPokerUi() {
+      if (pokerPhase === 'idle') {
+        document.getElementById('poker-deal').textContent = `Раздать (-${pokerBet})`;
+        document.getElementById('poker-result').textContent = `Ставка: ${pokerBet} фишек. Собери пару, тройку, фулл-хаус, каре или флеш.`;
+      }
+    }
+    BET_DENOMS_10_100.forEach(val => {
+      const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'chip-pick' + (val === pokerBet ? ' active' : '');
+      btn.textContent = String(val);
+      btn.onclick = () => {
+        if (pokerPhase === 'hold') return;
+        pokerBet = val; pokerChipBar.querySelectorAll('.chip-pick').forEach(b => b.classList.remove('active')); btn.classList.add('active'); syncPokerUi();
+      };
+      pokerChipBar.appendChild(btn);
+    });
+    syncPokerUi();
+
     function makeDeck() { const d = []; for (const s of SUITS) for (const r of RANKS) d.push({ s, r }); return d.sort(() => Math.random() - 0.5); }
     let pokerDeck = makeDeck();
     function renderPoker() {
@@ -828,30 +879,31 @@
       });
     }
     function evalPoker() {
+      const mult = pokerBet / 10;
       const counts = {}; pokerHand.forEach(c => counts[c.r] = (counts[c.r] || 0) + 1);
       const vals = Object.values(counts).sort((a, b) => b - a);
       const isFlush = pokerHand.every(c => c.s === pokerHand[0].s);
-      if (isFlush) return [260, 'Флеш! +260 фишек!'];
-      if (vals[0] === 4) return [400, 'Каре! +400 фишек!'];
-      if (vals[0] === 3 && vals[1] === 2) return [300, 'Фулл-хаус! +300 фишек!'];
-      if (vals[0] === 3) return [160, 'Тройка! +160 фишек!'];
-      if (vals[0] === 2 && vals[1] === 2) return [110, 'Две пары! +110 фишек!'];
-      if (vals[0] === 2) return [65, 'Пара! +65 фишек.'];
+      if (isFlush) return [52 * mult, `Флеш! +${52 * mult} фишек!`];
+      if (vals[0] === 4) return [80 * mult, `Каре! +${80 * mult} фишек!`];
+      if (vals[0] === 3 && vals[1] === 2) return [60 * mult, `Фулл-хаус! +${60 * mult} фишек!`];
+      if (vals[0] === 3) return [32 * mult, `Тройка! +${32 * mult} фишек!`];
+      if (vals[0] === 2 && vals[1] === 2) return [22 * mult, `Две пары! +${22 * mult} фишек!`];
+      if (vals[0] === 2) return [13 * mult, `Пара! +${13 * mult} фишек.`];
       return [0, 'Старшая карта — мимо.'];
     }
     document.getElementById('poker-deal').onclick = () => {
       if (pokerPhase === 'idle') {
-        if (chips < 50) { document.getElementById('poker-result').textContent = 'Не хватает фишек (нужно 50).'; return; }
-        updateChips(-50); pokerDeck = makeDeck(); pokerHand = pokerDeck.splice(0, 5); pokerHeld = [false,false,false,false,false];
+        if (chips < pokerBet) { document.getElementById('poker-result').textContent = `Не хватает фишек (нужно ${pokerBet}).`; return; }
+        updateChips(-pokerBet); pokerDeck = makeDeck(); pokerHand = pokerDeck.splice(0, 5); pokerHeld = [false,false,false,false,false];
         pokerPhase = 'hold'; document.getElementById('poker-deal').textContent = 'Обменять карты';
-        document.getElementById('poker-result').textContent = 'Выбери карты для удержания и нажми «Обменять карты».';
+        document.getElementById('poker-result').textContent = `Ставка ${pokerBet}. Выбери карты для удержания и нажми «Обменять карты».`;
         renderPoker();
       } else {
         for (let i = 0; i < 5; i++) if (!pokerHeld[i]) pokerHand[i] = pokerDeck.pop();
         const [win, msg] = evalPoker();
         if (win > 0) { updateChips(win); playPinStrikeSound(5); }
         document.getElementById('poker-result').textContent = msg;
-        pokerPhase = 'idle'; document.getElementById('poker-deal').textContent = 'Раздать (-50)';
+        pokerPhase = 'idle'; syncPokerUi();
         renderPoker();
       }
     };
@@ -990,8 +1042,8 @@
         else if (t === 'to_bowling') { currentRoom = 'bowling'; camera.position.set(9.2, 1.65, -6.8); yaw = Math.PI / 2; pitch = 0; updateHud(); speakLine('Вы вернулись в боулинг.'); }
         else if (t === 'exit_street') { camera.position.set(0, 1.65, 13.5); yaw = Math.PI; pitch = 0; speakLine('Вы вышли на улицу — идёт снег.'); }
         else if (t === 'roulette') { refreshBetBadges(); roulModal.style.display = 'flex'; }
-        else if (t === 'slot') slotModal.style.display = 'flex';
-        else if (t === 'poker') { if (pokerPhase === 'idle') { pokerDeck = makeDeck(); pokerHand = pokerDeck.splice(0, 5); pokerHeld = [false,false,false,false,false]; renderPoker(); } pokerModal.style.display = 'flex'; }
+        else if (t === 'slot') { syncSlotUi(); slotModal.style.display = 'flex'; }
+        else if (t === 'poker') { if (pokerPhase === 'idle') { pokerDeck = makeDeck(); pokerHand = pokerDeck.splice(0, 5); pokerHeld = [false,false,false,false,false]; syncPokerUi(); renderPoker(); } pokerModal.style.display = 'flex'; }
       }
       ptrId = null; holdWalk = false;
     });
