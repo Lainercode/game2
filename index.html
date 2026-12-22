@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>Боулинг Клуб 3D</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #090b14; font-family: system-ui, -apple-system, sans-serif; color: #f1f5f9; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+    #hud {
+      position: fixed; top: 10px; left: 10px; display: flex; flex-wrap: wrap; gap: 7px; z-index: 12; pointer-events: none;
+      max-width: calc(100vw - 20px);
+    }
+    .pill {
+      background: rgba(12, 14, 26, 0.84); border: 1px solid rgba(255,255,255,0.16);
+      padding: 6px 12px; border-radius: 9px; font-size: 12px; backdrop-filter: blur(6px);
+    }
+    .pill.accent { border-color: rgba(244, 114, 182, 0.6); color: #fbcfe8; font-weight: 600; }
+    .pill.buff { border-color: rgba(56, 189, 248, 0.6); color: #bae6fd; }
+    .pill.drunk { border-color: rgba(251, 146, 60, 0.65); color: #fed7aa; }
+
+    #throw-ui {
+      position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+      display: none; flex-direction: column; align-items: center; gap: 10px; z-index: 18;
+    }
+    #throw-hint {
+      background: rgba(10, 12, 22, 0.88); border: 1px solid rgba(56, 189, 248, 0.55);
+      padding: 7px 16px; border-radius: 12px; font-size: 13px; color: #e0f2fe;
+    }
+    button.btn {
+      background: rgba(24, 28, 46, 0.94); color: #fff; border: 1px solid rgba(255,255,255,0.26);
+      padding: 9px 18px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    button.btn:active { transform: scale(0.96); }
+
+    #bar-modal, #end-modal {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: none;
+      align-items: center; justify-content: center; z-index: 35; padding: 16px;
+    }
+    .modal-card {
+      width: 100%; max-width: 370px; background: #141726; border: 1px solid rgba(244,114,182,0.5);
+      border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 10px; text-align: center;
+    }
+    .drink-btn {
+      display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+      background: #1d2238; border: 1px solid rgba(255,255,255,0.18); border-radius: 10px;
+      padding: 10px 12px; color: #f8fafc; cursor: pointer; text-align: left;
+    }
+    .drink-btn small { color: #94a3b8; font-size: 12px; }
+    .lane-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+
+    #toast {
+      position: fixed; top: 58px; left: 50%; transform: translateX(-50%);
+      background: rgba(15, 20, 36, 0.92); border: 1px solid rgba(255,255,255,0.22);
+      padding: 8px 16px; border-radius: 10px; font-size: 13px; display: none; z-index: 25;
+      pointer-events: none; text-align: center;
+    }
+
+    /* Стартовая страница: фасад клуба, неоновая вывеска и дверь со словом СТАРТ */
+    #start-overlay {
+      position: fixed; inset: 0; z-index: 50;
+      display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+      padding-bottom: 42px;
+      background:
+        radial-gradient(circle at 50% 24%, rgba(244,114,182,0.22), transparent 45%),
+        radial-gradient(circle at 22% 58%, rgba(56,189,248,0.18), transparent 40%),
+        linear-gradient(180deg, #070912 0%, #111529 52%, #090b12 100%);
+    }
+    .club-facade {
+      width: min(92vw, 520px);
+      background: #131726;
+      border: 2px solid rgba(255,255,255,0.12);
+      border-radius: 18px 18px 6px 6px;
+      padding: 24px 22px 28px;
+      box-shadow: 0 0 50px rgba(0,0,0,0.85), inset 0 0 30px rgba(56,189,248,0.08);
+      display: flex; flex-direction: column; align-items: center; gap: 22px;
+    }
+    .neon-sign {
+      font-size: clamp(22px, 5vw, 32px);
+      font-weight: 800;
+      letter-spacing: 2px;
+      color: #fdf2f8;
+      text-shadow: 0 0 10px #f472b6, 0 0 26px #ec4899, 0 0 42px #38bdf8;
+      border: 2px solid rgba(244,114,182,0.7);
+      border-radius: 12px;
+      padding: 10px 18px;
+      background: rgba(15, 10, 28, 0.85);
+      text-align: center;
+    }
+    #start-door {
+      width: min(62vw, 220px);
+      height: 210px;
+      background: linear-gradient(180deg, #271a16 0%, #160f0d 100%);
+      border: 3px solid #6b4c3b;
+      border-radius: 8px 8px 0 0;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 0 24px rgba(250, 204, 21, 0.18), inset 0 0 18px rgba(0,0,0,0.65);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    #start-door:hover { transform: scale(1.02); box-shadow: 0 0 32px rgba(250,204,21,0.35); }
+    #start-door:active { transform: scale(0.97); }
+    #start-door span {
+      font-size: 24px; font-weight: 800; letter-spacing: 4px;
+      color: #fde68a; text-shadow: 0 0 12px rgba(250,204,21,0.65);
+    }
+  </style>
+</head>
+<body>
+  <div id="start-overlay">
+    <div class="club-facade">
+      <div class="neon-sign">🎳 боулинг клуб</div>
+      <button id="start-door" type="button"><span>СТАРТ</span></button>
+    </div>
+  </div>
+
+  <div id="hud">
+    <div class="pill accent" id="score-pill">Вы: 0 | Соперник: 0 | Фрейм 1/10</div>
+    <div class="pill" id="music-pill">🎵 Клубный фанк</div>
+    <div class="pill" id="effect-pill" style="display:none;"></div>
+  </div>
+
+  <div id="toast"></div>
+
+  <div id="throw-ui">
+    <div id="throw-hint">Свайп вверх по экрану — бросок (чем резче, тем быстрее)</div>
+    <button class="btn" id="leave-lane-btn">Отойти от дорожки</button>
+  </div>
+
+  <div id="bar-modal">
+    <div class="modal-card">
+      <b style="font-size:16px;color:#fbcfe8;">Бармен</b>
+      <span style="font-size:13px;color:#cbd5e1;">«Что налить, чемпион?»</span>
+      <button class="drink-btn" id="drink-bourbon">
+        <b>🥃 Бурбон со льдом</b>
+        <small>Теряется координация броска (25 сек)</small>
+      </button>
+      <button class="drink-btn" id="drink-espresso">
+        <b>☕ Двойной эспрессо</b>
+        <small>Повышает точность броска (30 сек)</small>
+      </button>
+      <button class="btn" id="close-bar">Отойти</button>
+    </div>
+  </div>
+
+  <div id="end-modal">
+    <div class="modal-card">
+      <b style="font-size:18px;color:#fde68a;" id="end-title">Партия окончена</b>
+      <p style="font-size:14px;color:#e2e8f0;" id="end-score">Вы: 0 — Соперник: 0</p>
+      <p style="font-size:12px;color:#94a3b8;">Выбери другую дорожку (сложность скрыта и перемешана):</p>
+      <div class="lane-grid" id="lane-choices"></div>
+    </div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.169.0/build/three.module.js"
+    }
+  }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+
+    // === РЕАЛЬНЫЕ РАЗМЕРЫ (1 ед. = 1 метр) ===
+    const LANE_LEN = 18.29;
+    const LANE_W = 1.07;
+    const APPROACH_LEN = 4.6;
+    const LANE_Z_START = -2.0;
+    const LANE_Z_END = LANE_Z_START - LANE_LEN;
+    const PIN_DECK_Z = LANE_Z_END + 0.9;
+    const BALL_R = 0.108;
+    const LANE_XS = [-4.2, -1.4, 1.4, 4.2];
+
+    function makeWoodLaneTex() {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 1024;
+      const ctx = c.getContext('2d');
+      const boards = 39;
+      const bw = 256 / boards;
+      for (let i = 0; i < boards; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#c89b63' : '#be8f56';
+        ctx.fillRect(i * bw, 0, bw + 0.5, 1024);
+      }
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(0, 998, 256, 10);
+      ctx.fillStyle = '#291a0d';
+      for (let i = -3; i <= 3; i++) {
+        const ax = 128 + i * 28;
+        ctx.beginPath();
+        ctx.moveTo(ax, 760); ctx.lineTo(ax - 7, 795); ctx.lineTo(ax + 7, 795);
+        ctx.fill();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeCarpetTex() {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#18142b'; ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 420; i++) {
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(236,72,153,0.22)' : i % 3 === 1 ? 'rgba(56,189,248,0.2)' : 'rgba(250,204,21,0.16)';
+        ctx.fillRect(Math.random() * 512, Math.random() * 512, 4 + Math.random() * 14, 2 + Math.random() * 6);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(8, 8);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x110e20);
+    scene.fog = new THREE.FogExp2(0x110e20, 0.015);
+
+    const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.08, 80);
+    camera.position.set(0, 1.65, 5.8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    renderer.shadowMap.enabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.AmbientLight(0x8fa3d4, 0.72));
+    const clubWarm = new THREE.PointLight(0xffb86c, 18, 22, 1.2);
+    clubWarm.position.set(0, 4.4, 3.5);
+    scene.add(clubWarm);
+
+    const neonPink = new THREE.PointLight(0xf472b6, 16, 18, 1.2);
+    neonPink.position.set(8.2, 3.1, 3.0);
+    scene.add(neonPink);
+
+    const neonBlue = new THREE.PointLight(0x38bdf8, 18, 24, 1.2);
+    neonBlue.position.set(0, 3.8, -10.5);
+    scene.add(neonBlue);
+
+    const carpetMat = new THREE.MeshStandardMaterial({ map: makeCarpetTex(), roughness: 0.92 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x1a172c, roughness: 0.85 });
+    const woodLaneMat = new THREE.MeshStandardMaterial({ map: makeWoodLaneTex(), roughness: 0.22, metalness: 0.08 });
+    const gutterMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.4, metalness: 0.5 });
+
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(22, 0.2, 32), carpetMat);
+    floor.position.set(0, -0.1, -6.5); floor.receiveShadow = true; scene.add(floor);
+
+    const ceil = new THREE.Mesh(new THREE.BoxGeometry(22, 0.2, 32), new THREE.MeshStandardMaterial({ color: 0x12101d, roughness: 0.9 }));
+    ceil.position.set(0, 4.8, -6.5); scene.add(ceil);
+
+    const addWall = (w, h, d, x, y, z) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+      m.position.set(x, y, z); scene.add(m);
+    };
+    addWall(22, 4.8, 0.3, 0, 2.4, -22.2);
+    addWall(22, 4.8, 0.3, 0, 2.4, 9.2);
+    addWall(0.3, 4.8, 32, -11, 2.4, -6.5);
+    addWall(0.3, 4.8, 32, 11, 2.4, -6.5);
+
+    const neonMat1 = new THREE.MeshBasicMaterial({ color: 0xf472b6 });
+    const neonMat2 = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+    for (let z = -18; z <= 6; z += 6) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(16, 0.08, 0.14), z % 12 === 0 ? neonMat1 : neonMat2);
+      strip.position.set(0, 4.65, z);
+      scene.add(strip);
+    }
+
+    // === ПЕРСОНАЖИ, БОЛЕЕ ПОХОЖИЕ НА ЛЮДЕЙ ===
+    function createHumanMesh(shirtColor, pantsColor, skinColor, hairColor) {
+      const g = new THREE.Group();
+      const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.65 });
+      const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.72 });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.85 });
+      const hairMat = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.8 });
+
+      // Ноги (левая и правая)
+      const legGeo = new THREE.CapsuleGeometry(0.085, 0.56, 6, 10);
+      const legL = new THREE.Mesh(legGeo, pantsMat); legL.position.set(-0.11, 0.42, 0);
+      const legR = new THREE.Mesh(legGeo, pantsMat); legR.position.set(0.11, 0.42, 0);
+
+      // Торс и плечи
+      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.34, 6, 12), shirtMat);
+      torso.position.set(0, 1.14, 0);
+
+      // Руки
+      const armGeo = new THREE.CapsuleGeometry(0.055, 0.42, 5, 8);
+      const armL = new THREE.Mesh(armGeo, shirtMat); armL.position.set(-0.27, 1.12, 0); armL.rotation.z = 0.08;
+      const armR = new THREE.Mesh(armGeo, shirtMat); armR.position.set(0.27, 1.12, 0); armR.rotation.z = -0.08;
+
+      // Шея и голова + волосы
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.1, 10), skinMat);
+      neck.position.set(0, 1.5, 0);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 14), skinMat);
+      head.scale.set(0.92, 1.08, 0.96);
+      head.position.set(0, 1.67, 0);
+      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.152, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
+      hair.position.set(0, 1.69, -0.01);
+
+      g.add(legL, legR, torso, armL, armR, neck, head, hair);
+      g.userData.parts = { legL, legR, armL, armR };
+      return g;
+    }
+
+    // === 4 ДОРОЖКИ СО СЛУЧАЙНОЙ СКРЫТОЙ СЛОЖНОСТЬЮ СОПЕРНИКОВ ===
+    const lanes = [];
+    const clickableObjects = [];
+    let currentLaneIdx = 1;
+
+    // 4 уровня сложности от самой лёгкой до самой сложной, перемешаны случайно
+    const DIFFICULTIES = [
+      { label: 'easy',   minPts: 2, maxPts: 5,  strikeChance: 0.05 },
+      { label: 'normal', minPts: 4, maxPts: 7,  strikeChance: 0.15 },
+      { label: 'hard',   minPts: 6, maxPts: 9,  strikeChance: 0.30 },
+      { label: 'pro',    minPts: 8, maxPts: 10, strikeChance: 0.55 }
+    ];
+    let laneDifficulties = [];
+
+    function shuffleDifficulties() {
+      laneDifficulties = DIFFICULTIES.slice().sort(() => Math.random() - 0.5);
+    }
+    shuffleDifficulties();
+
+    function createPinMesh() {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.056, 0.34, 12), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 }));
+      body.position.y = 0.17;
+      const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.039, 0.041, 0.045, 12), new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.3 }));
+      stripe.position.y = 0.26;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 }));
+      head.position.y = 0.36;
+      g.add(body, stripe, head);
+      return g;
+    }
+
+    function createScoreboardCanvas() {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 192;
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      return { canvas: c, ctx: c.getContext('2d'), tex };
+    }
+
+    function drawScoreboard(sb, title, scores, total, frame) {
+      const { ctx } = sb;
+      ctx.fillStyle = '#090d1a'; ctx.fillRect(0, 0, 512, 192);
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 4; ctx.strokeRect(4, 4, 504, 184);
+      ctx.fillStyle = '#f472b6'; ctx.font = 'bold 26px sans-serif';
+      ctx.fillText(title, 20, 38);
+      ctx.fillStyle = '#fde68a'; ctx.font = 'bold 24px monospace';
+      ctx.fillText(`TOTAL: ${total}`, 330, 38);
+      ctx.fillStyle = '#94a3b8'; ctx.font = '16px sans-serif';
+      ctx.fillText(`FRAME ${frame}/10`, 20, 64);
+
+      for (let i = 0; i < 10; i++) {
+        const bx = 18 + i * 47.6;
+        ctx.strokeStyle = i === frame - 1 ? '#fde68a' : '#334155';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx, 80, 44, 86);
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '12px sans-serif';
+        ctx.fillText(String(i + 1), bx + 16, 98);
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 20px monospace';
+        const val = scores[i] !== undefined ? String(scores[i]) : '-';
+        ctx.fillText(val, bx + 11, 140);
+      }
+      sb.tex.needsUpdate = true;
+    }
+
+    function buildPinPositions(laneX) {
+      const arr = [];
+      const rowSp = 0.27;
+      const colSp = 0.305;
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c <= r; c++) {
+          arr.push({ x: laneX + (c - r / 2) * colSp, z: PIN_DECK_Z - r * rowSp });
+        }
+      }
+      return arr;
+    }
+
+    for (let i = 0; i < LANE_XS.length; i++) {
+      const lx = LANE_XS[i];
+
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(LANE_W, 0.08, LANE_LEN), woodLaneMat);
+      deck.position.set(lx, 0.04, (LANE_Z_START + LANE_Z_END) / 2);
+      deck.receiveShadow = true; scene.add(deck);
+
+      const approach = new THREE.Mesh(new THREE.BoxGeometry(LANE_W + 0.5, 0.08, APPROACH_LEN), new THREE.MeshStandardMaterial({ color: 0x9f7443, roughness: 0.4 }));
+      approach.position.set(lx, 0.04, LANE_Z_START + APPROACH_LEN / 2); scene.add(approach);
+
+      for (const side of [-1, 1]) {
+        const g = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, LANE_LEN), gutterMat);
+        g.position.set(lx + side * (LANE_W / 2 + 0.14), 0.015, (LANE_Z_START + LANE_Z_END) / 2); scene.add(g);
+      }
+
+      const mask = new THREE.Mesh(new THREE.BoxGeometry(LANE_W + 0.6, 1.35, 0.5), new THREE.MeshStandardMaterial({ color: 0x1e2236, roughness: 0.4, metalness: 0.4 }));
+      mask.position.set(lx, 2.05, LANE_Z_END + 0.2); scene.add(mask);
+
+      const pinSpot = new THREE.PointLight(0xffffff, 7.5, 6, 1.2);
+      pinSpot.position.set(lx, 1.5, PIN_DECK_Z + 0.6); scene.add(pinSpot);
+
+      const rack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.62, 1.35), new THREE.MeshStandardMaterial({ color: 0x26293d, roughness: 0.4, metalness: 0.5 }));
+      rack.position.set(lx + 0.85, 0.31, LANE_Z_START + 1.1); scene.add(rack);
+
+      const ballColors = [0xec4899, 0x38bdf8, 0xfacc15];
+      const rackBalls = [];
+      for (let b = 0; b < 3; b++) {
+        const bm = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 20, 16), new THREE.MeshStandardMaterial({ color: ballColors[b], roughness: 0.15, metalness: 0.3 }));
+        const home = new THREE.Vector3(lx + 0.85, 0.72, LANE_Z_START + 0.65 + b * 0.42);
+        bm.position.copy(home);
+        bm.userData = { interactType: 'ball', laneIdx: i, home, color: ballColors[b] };
+        scene.add(bm);
+        rackBalls.push(bm);
+        clickableObjects.push(bm);
+      }
+
+      const sb = createScoreboardCanvas();
+      const sbMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.88), new THREE.MeshBasicMaterial({ map: sb.tex }));
+      sbMesh.position.set(lx, 3.05, LANE_Z_START - 2.6); scene.add(sbMesh);
+      drawScoreboard(sb, `LANE ${i + 1}`, [], 0, 1);
+
+      const pinPos = buildPinPositions(lx);
+      const pins = pinPos.map(p => {
+        const m = createPinMesh();
+        m.position.set(p.x, 0.08, p.z);
+        m.userData = { homeX: p.x, homeZ: p.z, down: false, vx: 0, vz: 0, vr: 0 };
+        scene.add(m);
+        return m;
+      });
+
+      // Соперник на каждой дорожке
+      const rivalColors = [0xef4444, 0x22c55e, 0xa855f7, 0xf97316];
+      const rivalMesh = createHumanMesh(rivalColors[i], 0x1f2937, 0xe8b990, 0x291d16);
+      rivalMesh.position.set(lx - 0.82, 0, LANE_Z_START + 2.0);
+      rivalMesh.rotation.y = Math.PI;
+      scene.add(rivalMesh);
+
+      lanes.push({
+        x: lx, pins, rackBalls, sb, rivalMesh,
+        playerScores: [], rivalScores: [], playerTotal: 0, rivalTotal: 0, frame: 1
+      });
+    }
+
+    // === БАР И БАРМЕН ===
+    const barCounter = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.08, 6.8), new THREE.MeshStandardMaterial({ color: 0x3b2316, roughness: 0.4 }));
+    barCounter.position.set(8.1, 0.54, 2.8); scene.add(barCounter);
+
+    const barTop = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 7.0), new THREE.MeshStandardMaterial({ color: 0x1f120b, roughness: 0.25, metalness: 0.2 }));
+    barTop.position.set(8.1, 1.12, 2.8); scene.add(barTop);
+
+    const barSignC = document.createElement('canvas'); barSignC.width = 256; barSignC.height = 80;
+    const bsx = barSignC.getContext('2d');
+    bsx.fillStyle = '#12081a'; bsx.fillRect(0, 0, 256, 80);
+    bsx.fillStyle = '#f472b6'; bsx.font = 'bold 48px sans-serif'; bsx.fillText('BAR', 74, 58);
+    const barSign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.8), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(barSignC) }));
+    barSign.position.set(10.7, 3.1, 2.8); barSign.rotation.y = -Math.PI / 2; scene.add(barSign);
+
+    const bartender = createHumanMesh(0x111827, 0x0f172a, 0xf1c27d, 0x1c1917);
+    bartender.position.set(9.2, 0, 2.8);
+    bartender.rotation.y = -Math.PI / 2;
+    bartender.userData = { interactType: 'bartender' };
+    scene.add(bartender);
+    clickableObjects.push(bartender);
+
+    // Оживлённые посетители
+    const npcWalkers = [];
+    const npcShirts = [0x3b82f6, 0xa855f7, 0x10b981, 0xf59e0b, 0xec4899];
+    for (let i = 0; i < 5; i++) {
+      const npc = createHumanMesh(npcShirts[i], 0x1e293b, 0xedc49b, 0x3b2f2f);
+      npc.position.set(-7 + i * 3.1, 0, 2.4 + (i % 3) * 1.3);
+      npc.userData = { minX: -7.5, maxX: 6.2, dir: i % 2 === 0 ? 1 : -1, speed: 0.9 + (i % 3) * 0.25, phase: i * 1.3 };
+      scene.add(npc);
+      npcWalkers.push(npc);
+    }
+
+    // === ЗВУК: музыка громче, голоса Гугл тише ===
+    let audioCtx = null;
+    let musicTrackIdx = 0;
+    let musicInterval = null;
+    const TRACK_NAMES = ['Клубный фанк', 'Неоновый чилл', 'Диско-ритм'];
+
+    function initAudio() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      if (!musicInterval) startClubMusic();
+    }
+
+    function playNote(freq, dur, vol = 0.06, type = 'triangle') {
+      if (!audioCtx || audioCtx.state !== 'running') return;
+      const now = audioCtx.currentTime;
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = type; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(vol, now + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(now); o.stop(now + dur + 0.02);
+    }
+
+    function startClubMusic() {
+      const patterns = [
+        [110, 130.8, 146.8, 164.8],
+        [98, 123.5, 146.8, 196],
+        [130.8, 164.8, 196, 220]
+      ];
+      let step = 0;
+      musicInterval = setInterval(() => {
+        const notes = patterns[musicTrackIdx];
+        playNote(notes[step % notes.length], 0.36, 0.065, 'triangle');
+        if (step % 2 === 0) playNote(55, 0.16, 0.085, 'sine');
+        step++;
+        if (step % 32 === 0) {
+          musicTrackIdx = (musicTrackIdx + 1) % patterns.length;
+          document.getElementById('music-pill').textContent = `🎵 ${TRACK_NAMES[musicTrackIdx]}`;
+        }
+      }, 420);
+    }
+
+    function playRollSound() {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(58, now);
+      o.frequency.linearRampToValueAtTime(42, now + 1.2);
+      g.gain.setValueAtTime(0.075, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 1.3);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(now); o.stop(now + 1.35);
+    }
+
+    function playPinStrikeSound(count) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      for (let i = 0; i < Math.min(8, Math.max(2, count)); i++) {
+        const t = now + i * 0.035;
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.type = 'square';
+        o.frequency.setValueAtTime(260 + Math.random() * 520, t);
+        o.frequency.exponentialRampToValueAtTime(85, t + 0.08);
+        g.gain.setValueAtTime(0.095, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+        o.connect(g).connect(audioCtx.destination);
+        o.start(t); o.stop(t + 0.1);
+      }
+    }
+
+    function speakLine(text) {
+      showToast(text);
+      if ('speechSynthesis' in window) {
+        try {
+          const u = new SpeechSynthesisUtterance(text);
+          u.lang = 'ru-RU';
+          u.rate = 1.02;
+          u.pitch = 0.96;
+          u.volume = 0.35; // голоса заметно тише музыки
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.speak(u);
+        } catch {}
+      }
+    }
+
+    let toastTimer = null;
+    function showToast(text) {
+      const el = document.getElementById('toast');
+      el.textContent = text; el.style.display = 'block';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.style.display = 'none', 2800);
+    }
+
+    // === ИГРОВАЯ ЛОГИКА ===
+    let playing = false, inLaneMode = false, ballRolling = false;
+    let activeBall = null, ballVel = new THREE.Vector3();
+    let returnAnim = null;
+    let effectType = null, effectTime = 0;
+    let rivalTimer = 11;
+
+    const scorePill = document.getElementById('score-pill');
+    const effectPill = document.getElementById('effect-pill');
+    const throwUI = document.getElementById('throw-ui');
+    const barModal = document.getElementById('bar-modal');
+    const endModal = document.getElementById('end-modal');
+
+    function currentLane() { return lanes[currentLaneIdx]; }
+
+    function updateHud() {
+      const l = currentLane();
+      scorePill.textContent = `Вы: ${l.playerTotal} | Соперник: ${l.rivalTotal} | Фрейм ${l.frame}/10`;
+      if (effectType && effectTime > 0) {
+        effectPill.style.display = 'block';
+        effectPill.className = 'pill ' + (effectType === 'drunk' ? 'drunk' : 'buff');
+        effectPill.textContent = effectType === 'drunk'
+          ? `Бурбон: шатает (${Math.ceil(effectTime)}с)`
+          : `Эспрессо: точность + (${Math.ceil(effectTime)}с)`;
+      } else {
+        effectPill.style.display = 'none';
+      }
+    }
+
+    function resetPins(lane) {
+      for (const p of lane.pins) {
+        p.userData.down = false;
+        p.userData.vx = p.userData.vz = p.userData.vr = 0;
+        p.position.set(p.userData.homeX, 0.08, p.userData.homeZ);
+        p.rotation.set(0, 0, 0);
+      }
+    }
+
+    function enterLaneMode(ball) {
+      if (ballRolling) return;
+      currentLaneIdx = ball.userData.laneIdx;
+      inLaneMode = true;
+      activeBall = ball;
+      yaw = 0; pitch = -0.08;
+      camera.position.set(LANE_XS[currentLaneIdx], 1.55, LANE_Z_START + 2.3);
+      ball.position.set(LANE_XS[currentLaneIdx] + 0.16, 0.92, LANE_Z_START + 1.35);
+      throwUI.style.display = 'flex';
+      updateHud();
+    }
+
+    function leaveLaneMode() {
+      inLaneMode = false;
+      throwUI.style.display = 'none';
+      if (activeBall && !ballRolling) {
+        activeBall.position.copy(activeBall.userData.home);
+        activeBall = null;
+      }
+    }
+    document.getElementById('leave-lane-btn').onclick = leaveLaneMode;
+
+    function launchBall(speed, sideOffset) {
+      if (!activeBall || ballRolling) return;
+      ballRolling = true;
+      let drift = sideOffset;
+      if (effectType === 'drunk') drift += (Math.random() - 0.5) * 2.2;
+      if (effectType === 'focus') drift *= 0.25;
+
+      activeBall.position.set(LANE_XS[currentLaneIdx], BALL_R + 0.08, LANE_Z_START + 0.35);
+      ballVel.set(drift, 0, -speed);
+      playRollSound();
+    }
+
+    function openEndModal() {
+      const l = currentLane();
+      document.getElementById('end-title').textContent = l.playerTotal >= l.rivalTotal ? 'Победа!' : 'Соперник впереди';
+      document.getElementById('end-score').textContent = `Вы: ${l.playerTotal} — Соперник: ${l.rivalTotal}`;
+      const grid = document.getElementById('lane-choices');
+      grid.innerHTML = '';
+      for (let i = 0; i < lanes.length; i++) {
+        if (i === currentLaneIdx) continue;
+        const btn = document.createElement('button');
+        btn.className = 'btn';
+        btn.textContent = `Дорожка ${i + 1}`;
+        btn.onclick = () => {
+          shuffleDifficulties();
+          currentLaneIdx = i;
+          const nl = currentLane();
+          nl.playerScores = []; nl.rivalScores = []; nl.playerTotal = 0; nl.rivalTotal = 0; nl.frame = 1;
+          resetPins(nl);
+          drawScoreboard(nl.sb, `LANE ${i + 1}`, [], 0, 1);
+          endModal.style.display = 'none';
+          camera.position.set(LANE_XS[i], 1.65, LANE_Z_START + 3.4);
+          yaw = 0; pitch = 0;
+          updateHud();
+          speakLine(`Новая дорожка ${i + 1}. Посмотрим, кто сильнее!`);
+        };
+        grid.appendChild(btn);
+      }
+      endModal.style.display = 'flex';
+    }
+
+    function finishThrow() {
+      const lane = currentLane();
+      let knocked = 0;
+      for (const p of lane.pins) if (p.userData.down) knocked++;
+      if (knocked > 0) playPinStrikeSound(knocked);
+
+      lane.playerTotal += knocked;
+      lane.playerScores.push(knocked);
+      drawScoreboard(lane.sb, `LANE ${currentLaneIdx + 1}`, lane.playerScores, lane.playerTotal, lane.frame);
+
+      if (knocked === 10) speakLine('Страйк! Вот это бросок!');
+      else if (knocked >= 7) speakLine('Отлично, почти все кегли!');
+      else if (knocked === 0) speakLine('Мимо! Ничего, бывает.');
+      else speakLine(`Сбил ${knocked}.`);
+
+      const ball = activeBall;
+      const home = ball.userData.home.clone();
+      returnAnim = { ball, from: new THREE.Vector3(LANE_XS[currentLaneIdx] + 0.85, 0.72, LANE_Z_END + 0.5), to: home, t: 0 };
+
+      setTimeout(() => {
+        resetPins(lane);
+        ballRolling = false;
+        activeBall = null;
+        inLaneMode = false;
+        throwUI.style.display = 'none';
+        if (lane.frame >= 10) {
+          openEndModal();
+        } else {
+          lane.frame++;
+          updateHud();
+        }
+      }, 1500);
+
+      updateHud();
+    }
+
+    // === БАР ===
+    document.getElementById('drink-bourbon').onclick = () => {
+      effectType = 'drunk'; effectTime = 25;
+      barModal.style.display = 'none';
+      speakLine('Осторожнее с бурбоном, руки поведёт!');
+      updateHud();
+    };
+    document.getElementById('drink-espresso').onclick = () => {
+      effectType = 'focus'; effectTime = 30;
+      barModal.style.display = 'none';
+      speakLine('Эспрессо готов — теперь точно в цель!');
+      updateHud();
+    };
+    document.getElementById('close-bar').onclick = () => barModal.style.display = 'none';
+
+    // === НАЖАТИЕ НА ОБЪЕКТ БЕЗ ПРИЦЕЛА ===
+    const raycaster = new THREE.Raycaster();
+    function pickObjectAtClient(clientX, clientY) {
+      const ndc = new THREE.Vector2((clientX / innerWidth) * 2 - 1, -(clientY / innerHeight) * 2 + 1);
+      raycaster.setFromCamera(ndc, camera);
+      const hits = raycaster.intersectObjects(clickableObjects, true);
+      if (!hits.length) return null;
+      let o = hits[0].object;
+      while (o && !o.userData?.interactType) o = o.parent;
+      return o;
+    }
+
+    // === УПРАВЛЕНИЕ ===
+    const keys = {};
+    let yaw = 0, pitch = 0;
+    addEventListener('keydown', e => keys[e.code] = true);
+    addEventListener('keyup', e => keys[e.code] = false);
+
+    document.getElementById('start-door').onclick = () => {
+      initAudio();
+      document.getElementById('start-overlay').style.display = 'none';
+      playing = true;
+      speakLine('Добро пожаловать в боулинг клуб! Нажми на шар, чтобы встать на дорожку.');
+    };
+
+    let ptrId = null, startX = 0, startY = 0, startTime = 0, lastX = 0, lastY = 0, holdWalk = false;
+    renderer.domElement.addEventListener('pointerdown', e => {
+      if (!playing || barModal.style.display === 'flex' || endModal.style.display === 'flex') return;
+      ptrId = e.pointerId;
+      startX = lastX = e.clientX;
+      startY = lastY = e.clientY;
+      startTime = performance.now();
+      holdWalk = false;
+    });
+
+    renderer.domElement.addEventListener('pointermove', e => {
+      if (!playing || e.pointerId !== ptrId) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      if (!inLaneMode) {
+        yaw -= dx * 0.0038;
+        pitch = Math.max(-1.05, Math.min(1.05, pitch - dy * 0.0038));
+      }
+      lastX = e.clientX; lastY = e.clientY;
+    });
+
+    renderer.domElement.addEventListener('pointerup', e => {
+      if (!playing || e.pointerId !== ptrId) return;
+      const dtMs = Math.max(40, performance.now() - startTime);
+      const totalDy = startY - e.clientY;
+      const totalDx = e.clientX - startX;
+
+      if (inLaneMode && !ballRolling && totalDy > 55) {
+        const speed = Math.min(16.5, Math.max(6.2, (totalDy / dtMs) * 14));
+        const side = Math.max(-2.2, Math.min(2.2, (totalDx / innerWidth) * 6.5));
+        launchBall(speed, side);
+      } else if (!inLaneMode && Math.hypot(totalDx, totalDy) < 22 && dtMs < 420) {
+        const obj = pickObjectAtClient(e.clientX, e.clientY);
+        if (obj?.userData.interactType === 'ball') enterLaneMode(obj);
+        else if (obj?.userData.interactType === 'bartender') barModal.style.display = 'flex';
+      }
+      ptrId = null; holdWalk = false;
+    });
+
+    // === ГЛАВНЫЙ ЦИКЛ ===
+    let prev = performance.now();
+    function loop(now) {
+      requestAnimationFrame(loop);
+      const dt = Math.min(0.05, (now - prev) / 1000);
+      prev = now;
+
+      if (playing && effectType) {
+        effectTime -= dt;
+        if (effectTime <= 0) { effectType = null; effectTime = 0; }
+        updateHud();
+      }
+
+      const drunkSway = effectType === 'drunk' ? Math.sin(now * 0.004) * 0.05 : 0;
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = yaw + drunkSway * 0.4;
+      camera.rotation.x = pitch;
+      camera.rotation.z = drunkSway;
+
+      if (playing && !inLaneMode && barModal.style.display !== 'flex' && endModal.style.display !== 'flex') {
+        if (ptrId !== null && (now - startTime) > 550) holdWalk = true;
+        const fwd = ((keys['KeyW'] || keys['ArrowUp'] || holdWalk) ? 1 : 0) - ((keys['KeyS'] || keys['ArrowDown']) ? 1 : 0);
+        const side = ((keys['KeyD'] || keys['ArrowRight']) ? 1 : 0) - ((keys['KeyA'] || keys['ArrowLeft']) ? 1 : 0);
+        if (fwd || side) {
+          const v = new THREE.Vector3(side, 0, -fwd).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).multiplyScalar(3.4 * dt);
+          camera.position.x = Math.max(-9.8, Math.min(7.2, camera.position.x + v.x));
+          camera.position.z = Math.max(-1.6, Math.min(8.2, camera.position.z + v.z));
+        }
+      }
+
+      if (ballRolling && activeBall) {
+        activeBall.position.addScaledVector(ballVel, dt);
+        activeBall.rotation.x -= ballVel.z * dt * 3;
+        const lane = currentLane();
+
+        for (const p of lane.pins) {
+          if (p.userData.down) continue;
+          const dist = Math.hypot(activeBall.position.x - p.position.x, activeBall.position.z - p.position.z);
+          if (dist < 0.24) {
+            p.userData.down = true;
+            p.userData.vx = (p.position.x - activeBall.position.x) * 8 + (Math.random() - 0.5) * 2;
+            p.userData.vz = ballVel.z * 0.55;
+            p.userData.vr = (Math.random() > 0.5 ? 1 : -1) * 9;
+          }
+        }
+        for (const p of lane.pins) {
+          if (p.userData.down) {
+            p.position.x += p.userData.vx * dt;
+            p.position.z += p.userData.vz * dt;
+            p.rotation.x -= p.userData.vr * dt;
+            p.userData.vx *= 0.94; p.userData.vz *= 0.94;
+          }
+        }
+        if (activeBall.position.z < LANE_Z_END + 0.15) finishThrow();
+      }
+
+      if (returnAnim) {
+        returnAnim.t += dt * 0.75;
+        returnAnim.ball.position.lerpVectors(returnAnim.from, returnAnim.to, Math.min(1, returnAnim.t));
+        if (returnAnim.t >= 1) returnAnim = null;
+      }
+
+      // Анимация ходьбы посетителей
+      for (const npc of npcWalkers) {
+        npc.position.x += npc.userData.dir * npc.userData.speed * dt;
+        npc.rotation.y = npc.userData.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+        if (npc.position.x > npc.userData.maxX) npc.userData.dir = -1;
+        if (npc.position.x < npc.userData.minX) npc.userData.dir = 1;
+        const swing = Math.sin(now * 0.008 + npc.userData.phase) * 0.42;
+        npc.userData.parts.legL.rotation.x = swing;
+        npc.userData.parts.legR.rotation.x = -swing;
+        npc.userData.parts.armL.rotation.x = -swing * 0.7;
+        npc.userData.parts.armR.rotation.x = swing * 0.7;
+      }
+
+      // Соперники на дорожках (сложность скрыта и перемешана)
+      if (playing && endModal.style.display !== 'flex') {
+        rivalTimer -= dt;
+        if (rivalTimer <= 0) {
+          rivalTimer = 14 + Math.random() * 5;
+          const diff = laneDifficulties[currentLaneIdx] || DIFFICULTIES[1];
+          const isStrike = Math.random() < diff.strikeChance;
+          const pts = isStrike ? 10 : (diff.minPts + Math.floor(Math.random() * (diff.maxPts - diff.minPts + 1)));
+          const l = currentLane();
+          l.rivalTotal += pts;
+          l.rivalScores.push(pts);
+          drawScoreboard(l.sb, `LANE ${currentLaneIdx + 1}`, l.playerScores, l.playerTotal, l.frame);
+          playPinStrikeSound(pts);
+          if (pts === 10) speakLine('Страйк! Попробуй догнать!');
+          else speakLine(`Я сбил ${pts}. Твоя очередь!`);
+          updateHud();
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(loop);
+
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+  </script>
+</body>
+</html>
