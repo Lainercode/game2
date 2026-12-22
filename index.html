@@ -294,6 +294,55 @@
     const HALL_W = 26;
     const CASINO_X = 46, CASINO_Z = 2;
 
+    const BALL_PALETTE = [
+      0x111318, // чёрный
+      0xf8fafc, // белый
+      0x1d3557, // тёмно-синий
+      0xfacc15, // жёлтый
+      0x16a34a, // зелёный
+      0xec4899, // неоново-розовый
+      0x38bdf8, // голубой
+      0x7c3aed, // фиолетовый
+      0xf97316, // оранжевый
+      0x991b1b  // бордовый
+    ];
+
+    function pickRandomBallColor() {
+      return BALL_PALETTE[Math.floor(Math.random() * BALL_PALETTE.length)];
+    }
+
+    function createBowlingBallMesh(color) {
+      const g = new THREE.Group();
+      const isDark = color === 0x111318 || color === 0x1d3557 || color === 0x991b1b;
+      const shellMat = new THREE.MeshStandardMaterial({
+        color,
+        roughness: isDark ? 0.18 : 0.14,
+        metalness: isDark ? 0.36 : 0.22
+      });
+      const shell = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 24, 18), shellMat);
+      shell.castShadow = true;
+      g.add(shell);
+
+      // Отверстия для пальцев (углубления-цилиндры с тёмным дном и лёгким ободком)
+      const holeMat = new THREE.MeshStandardMaterial({ color: 0x05070d, roughness: 0.95, metalness: 0.05 });
+      const rimMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6, metalness: 0.2 });
+      const holes = [
+        { x: 0, y: BALL_R * 0.96, z: 0.032, r: 0.017 },     // большой палец
+        { x: -0.025, y: BALL_R * 0.95, z: -0.022, r: 0.013 }, // средний
+        { x: 0.022, y: BALL_R * 0.95, z: -0.022, r: 0.013 }   // безымянный
+      ];
+      for (const h of holes) {
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(h.r * 1.18, h.r * 1.05, 0.012, 12), rimMat);
+        rim.position.set(h.x, h.y - 0.002, h.z);
+        const hole = new THREE.Mesh(new THREE.CylinderGeometry(h.r, h.r * 0.85, 0.022, 12), holeMat);
+        hole.position.set(h.x, h.y - 0.006, h.z);
+        g.add(rim, hole);
+      }
+      // Поворачиваем отверстия немного в сторону камеры/обзора, чтобы их было хорошо видно
+      g.rotation.set(0.52, 0.25, -0.35);
+      return g;
+    }
+
     let currentRoom = 'bowling';
     let chips = Number(localStorage.getItem('bowl_chips') || 500);
     const wonLaneBonus = new Set();
@@ -394,13 +443,11 @@
     const casinoDoorSign = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 0.65), new THREE.MeshBasicMaterial({ map: makeSignTex('🎰 КАЗИНО', '#fde68a', '#1c0e12') }));
     casinoDoorSign.position.set(HALL_W / 2 - 0.32, 3.55, -6.8); casinoDoorSign.rotation.y = -Math.PI / 2; scene.add(casinoDoorSign);
 
-    // Фасадная стена с окнами вплотную к дверям (прозрачное стекло)
+    const glassLineMat = new THREE.MeshBasicMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false });
     addWall(HALL_W, 1.05, 0.32, 0, 0.525, 9.6);
     addWall(HALL_W, 1.55, 0.32, 0, 4.025, 9.6);
     addWall(1.7, 2.2, 0.32, -HALL_W / 2 + 0.85, 2.15, 9.6);
     addWall(1.7, 2.2, 0.32, HALL_W / 2 - 0.85, 2.15, 9.6);
-
-    const glassLineMat = new THREE.MeshBasicMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false });
     for (const wx of [-9.4, -5.54, 5.54, 9.4]) {
       const pane = new THREE.Mesh(new THREE.PlaneGeometry(3.84, 2.2), glassLineMat);
       pane.position.set(wx, 2.15, 9.6); scene.add(pane);
@@ -411,7 +458,6 @@
     addWall(22.6, 0.08, 0.18, 0, 3.25, 9.6, frameMat);
     addWall(22.6, 0.08, 0.18, 0, 1.05, 9.6, frameMat);
 
-    // Двери с ручками с обеих сторон
     const doorWoodMat = new THREE.MeshStandardMaterial({ color: 0x3b2316, roughness: 0.42, metalness: 0.15 });
     const handleMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.25, metalness: 0.85 });
     const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(3.16, 3.16, 0.32), frameMat);
@@ -493,14 +539,9 @@
 
     function computeBowlingGame(rolls) {
       const frames = [];
-      let idx = 0;
-      let runningTotal = 0;
-
+      let idx = 0, runningTotal = 0;
       for (let f = 0; f < 10; f++) {
-        if (idx >= rolls.length) {
-          frames.push({ r1: '', r2: '', r3: '', score: null });
-          continue;
-        }
+        if (idx >= rolls.length) { frames.push({ r1: '', r2: '', r3: '', score: null }); continue; }
         const r1 = rolls[idx];
         if (f < 9) {
           if (r1 === 10) {
@@ -514,20 +555,12 @@
             const r2 = hasR2 ? rolls[idx + 1] : null;
             const isSpare = hasR2 && (r1 + r2 === 10);
             let sc = null;
-            if (isSpare) {
-              if (idx + 2 < rolls.length) {
-                sc = runningTotal + 10 + rolls[idx + 2];
-                runningTotal = sc;
-              }
-            } else if (hasR2) {
-              sc = runningTotal + r1 + r2;
-              runningTotal = sc;
-            }
+            if (isSpare) { if (idx + 2 < rolls.length) { sc = runningTotal + 10 + rolls[idx + 2]; runningTotal = sc; } }
+            else if (hasR2) { sc = runningTotal + r1 + r2; runningTotal = sc; }
             frames.push({
               r1: r1 === 0 ? '-' : String(r1),
               r2: !hasR2 ? '' : (isSpare ? '/' : (r2 === 0 ? '-' : String(r2))),
-              r3: '',
-              score: sc
+              r3: '', score: sc
             });
             idx += hasR2 ? 2 : 1;
           }
@@ -535,8 +568,7 @@
           const r2 = idx + 1 < rolls.length ? rolls[idx + 1] : null;
           const r3 = idx + 2 < rolls.length ? rolls[idx + 2] : null;
           const s1 = r1 === 10 ? 'X' : (r1 === 0 ? '-' : String(r1));
-          let s2 = '', s3 = '';
-          let sc = null;
+          let s2 = '', s3 = '', sc = null;
           if (r2 !== null) {
             if (r1 === 10) s2 = r2 === 10 ? 'X' : (r2 === 0 ? '-' : String(r2));
             else s2 = (r1 + r2 === 10) ? '/' : (r2 === 0 ? '-' : String(r2));
@@ -546,13 +578,8 @@
             else s3 = r3 === 10 ? 'X' : (r3 === 0 ? '-' : String(r3));
           }
           const needsThird = (r1 === 10) || (r2 !== null && r1 + r2 === 10);
-          if (needsThird && r2 !== null && r3 !== null) {
-            sc = runningTotal + r1 + r2 + r3;
-            runningTotal = sc;
-          } else if (!needsThird && r2 !== null) {
-            sc = runningTotal + r1 + r2;
-            runningTotal = sc;
-          }
+          if (needsThird && r2 !== null && r3 !== null) { sc = runningTotal + r1 + r2 + r3; runningTotal = sc; }
+          else if (!needsThird && r2 !== null) { sc = runningTotal + r1 + r2; runningTotal = sc; }
           frames.push({ r1: s1, r2: s2, r3: s3, score: sc });
           idx = rolls.length;
         }
@@ -597,16 +624,11 @@
 
       const startX = 14, boxW = 58, tenthW = 80;
       for (let i = 0; i < 10; i++) {
-        const bx = startX + i * boxW;
-        const w = i === 9 ? tenthW : boxW - 2;
-        const fr = calc.frames[i];
+        const bx = startX + i * boxW, w = i === 9 ? tenthW : boxW - 2, fr = calc.frames[i];
         ctx.strokeStyle = i === frameNum - 1 ? '#fde68a' : '#334155';
         ctx.lineWidth = i === frameNum - 1 ? 2.5 : 1.5;
         ctx.strokeRect(bx, 76, w, 96);
-
-        ctx.fillStyle = '#94a3b8'; ctx.font = '11px sans-serif';
-        ctx.fillText(String(i + 1), bx + 5, 91);
-
+        ctx.fillStyle = '#94a3b8'; ctx.font = '11px sans-serif'; ctx.fillText(String(i + 1), bx + 5, 91);
         ctx.font = 'bold 17px monospace'; ctx.fillStyle = '#e2e8f0';
         if (i < 9) {
           ctx.strokeRect(bx + w - 24, 76, 24, 28);
@@ -614,19 +636,13 @@
           ctx.fillStyle = fr.r2 === 'X' ? '#facc15' : (fr.r2 === '/' ? '#38bdf8' : '#e2e8f0');
           ctx.fillText(fr.r2, bx + w - 18, 97);
         } else {
-          ctx.strokeRect(bx + w - 52, 76, 26, 28);
-          ctx.strokeRect(bx + w - 26, 76, 26, 28);
-          ctx.fillStyle = fr.r1 === 'X' ? '#facc15' : '#e2e8f0';
-          ctx.fillText(fr.r1, bx + 8, 97);
-          ctx.fillStyle = (fr.r2 === 'X' || fr.r2 === '/') ? '#38bdf8' : '#e2e8f0';
-          ctx.fillText(fr.r2, bx + w - 46, 97);
-          ctx.fillStyle = (fr.r3 === 'X' || fr.r3 === '/') ? '#facc15' : '#e2e8f0';
-          ctx.fillText(fr.r3, bx + w - 20, 97);
+          ctx.strokeRect(bx + w - 52, 76, 26, 28); ctx.strokeRect(bx + w - 26, 76, 26, 28);
+          ctx.fillStyle = fr.r1 === 'X' ? '#facc15' : '#e2e8f0'; ctx.fillText(fr.r1, bx + 8, 97);
+          ctx.fillStyle = (fr.r2 === 'X' || fr.r2 === '/') ? '#38bdf8' : '#e2e8f0'; ctx.fillText(fr.r2, bx + w - 46, 97);
+          ctx.fillStyle = (fr.r3 === 'X' || fr.r3 === '/') ? '#facc15' : '#e2e8f0'; ctx.fillText(fr.r3, bx + w - 20, 97);
         }
-
         ctx.fillStyle = '#ffffff'; ctx.font = 'bold 22px monospace';
-        const scoreStr = fr.score !== null ? String(fr.score) : '';
-        ctx.fillText(scoreStr, bx + 8, 152);
+        ctx.fillText(fr.score !== null ? String(fr.score) : '', bx + 8, 152);
       }
       sb.tex.needsUpdate = true;
     }
@@ -648,11 +664,12 @@
       const pinSpot = new THREE.PointLight(0xffffff, 7.5, 6, 1.2); pinSpot.position.set(lx, 1.5, PIN_DECK_Z + 0.6); scene.add(pinSpot);
 
       const rack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.62, 1.35), new THREE.MeshStandardMaterial({ color: 0x26293d, roughness: 0.4, metalness: 0.5 })); rack.position.set(lx + 0.85, 0.31, LANE_Z_START + 1.1); scene.add(rack);
-      const ballColors = [0xec4899, 0x38bdf8, 0xfacc15], rackBalls = [];
+      const rackBalls = [];
       for (let b = 0; b < 3; b++) {
-        const bm = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 20, 16), new THREE.MeshStandardMaterial({ color: ballColors[b], roughness: 0.15, metalness: 0.3 }));
+        const ballColor = pickRandomBallColor();
+        const bm = createBowlingBallMesh(ballColor);
         const home = new THREE.Vector3(lx + 0.85, 0.72, LANE_Z_START + 0.65 + b * 0.42);
-        bm.position.copy(home); bm.userData = { interactType: 'ball', laneIdx: i, home, color: ballColors[b] };
+        bm.position.copy(home); bm.userData = { interactType: 'ball', laneIdx: i, home, color: ballColor };
         scene.add(bm); rackBalls.push(bm); clickableObjects.push(bm);
       }
       const sb = createScoreboardCanvas();
@@ -666,9 +683,7 @@
       rivalMesh.position.set(lx - 0.82, 0, LANE_Z_START + 2.0); rivalMesh.rotation.y = Math.PI; scene.add(rivalMesh);
       lanes.push({
         x: lx, pins, rackBalls, sb, rivalMesh,
-        playerRolls: [], playerTotal: 0,
-        rivalTotal: 0, frame: 1, ballInFrame: 1, firstRollPts: 0,
-        gameOver: false
+        playerRolls: [], playerTotal: 0, rivalTotal: 0, frame: 1, ballInFrame: 1, firstRollPts: 0, gameOver: false
       });
     }
 
@@ -738,9 +753,10 @@
     }
 
     let audioCtx = null, musicTrackIdx = 0, musicInterval = null, muted = false, masterVol = 0.7;
-    let partyTimer = 0, nextPartyThreshold = 100;
+    let partyTimer = 0, nextPartyThreshold = 500;
     let bestScore = Number(localStorage.getItem('bowl_best_score') || 0);
     let totalAllTime = Number(localStorage.getItem('bowl_total_score') || 0);
+    while (totalAllTime >= nextPartyThreshold) nextPartyThreshold += 500;
     const TRACK_NAMES = ['Клубный фанк', 'Неоновый чилл', 'Диско-ритм'];
     const muteBtn = document.getElementById('mute-btn'), volSlider = document.getElementById('vol-slider');
 
@@ -1026,7 +1042,14 @@
     };
 
     function currentLane() { return lanes[currentLaneIdx]; }
-    function checkPartyTrigger() { if (totalAllTime >= nextPartyThreshold) { partyTimer = 60; nextPartyThreshold += 100; document.getElementById('music-pill').textContent = '🎉 Весёлый драйв'; speakLine('Светомузыка включена!'); } }
+    function checkPartyTrigger() {
+      if (totalAllTime >= nextPartyThreshold) {
+        partyTimer = 60;
+        while (totalAllTime >= nextPartyThreshold) nextPartyThreshold += 500;
+        document.getElementById('music-pill').textContent = '🎉 Весёлый драйв';
+        speakLine('Светомузыка включена!');
+      }
+    }
 
     function updateHud() {
       const l = currentLane();
@@ -1042,25 +1065,20 @@
 
     function resetPins(lane) {
       for (const p of lane.pins) {
-        p.visible = true;
-        p.userData.down = false;
-        p.userData.vx = p.userData.vz = p.userData.vr = 0;
-        p.position.set(p.userData.homeX, 0.08, p.userData.homeZ);
-        p.rotation.set(0, 0, 0);
+        p.visible = true; p.userData.down = false; p.userData.vx = p.userData.vz = p.userData.vr = 0;
+        p.position.set(p.userData.homeX, 0.08, p.userData.homeZ); p.rotation.set(0, 0, 0);
       }
     }
 
     function resetRackBalls(lane) {
       for (const b of lane.rackBalls) {
         b.position.copy(b.userData.home);
-        b.rotation.set(0, 0, 0);
+        b.rotation.set(0.52, 0.25, -0.35);
       }
     }
 
     function clearFallenPins(lane) {
-      for (const p of lane.pins) {
-        if (p.userData.down) p.visible = false;
-      }
+      for (const p of lane.pins) { if (p.userData.down) p.visible = false; }
     }
 
     function enterLaneMode(ball) {
@@ -1073,13 +1091,12 @@
       throwUI.style.display = 'flex'; updateHud();
     }
 
-    function leaveLaneMode() { inLaneMode = false; throwUI.style.display = 'none'; if (activeBall && !ballRolling) { activeBall.position.copy(activeBall.userData.home); activeBall = null; } }
+    function leaveLaneMode() { inLaneMode = false; throwUI.style.display = 'none'; if (activeBall && !ballRolling) { activeBall.position.copy(activeBall.userData.home); activeBall.rotation.set(0.52, 0.25, -0.35); activeBall = null; } }
     document.getElementById('leave-lane-btn').onclick = leaveLaneMode;
 
     function launchBall(speed, sideOffset) {
       if (!activeBall || ballRolling) return;
-      ballRolling = true;
-      knockedThisThrow = 0;
+      ballRolling = true; knockedThisThrow = 0;
       let drift = sideOffset;
       if (effectType === 'drunk') drift += (Math.random() - 0.5) * 2.2;
       if (effectType === 'focus') drift *= 0.25;
@@ -1127,64 +1144,35 @@
       localStorage.setItem('bowl_total_score', String(totalAllTime));
       checkPartyTrigger();
 
-      // Шар катится к стойке и останавливается перед ней (не докатываясь до конца)
+      // Шар катится вдоль края дорожки назад и останавливается перед красной линией фола
       const ball = activeBall;
-      const stopBeforeRack = ball.userData.home.clone().add(new THREE.Vector3(-0.34, -0.02, 0.55));
-      const returnStart = new THREE.Vector3(LANE_XS[currentLaneIdx] + 0.35, BALL_R + 0.08, LANE_Z_START + 2.6);
+      const sideX = LANE_XS[currentLaneIdx] + LANE_W / 2 + 0.14;
+      const returnStart = new THREE.Vector3(sideX, BALL_R + 0.04, LANE_Z_END + 1.4);
+      const stopBeforeRedLine = new THREE.Vector3(sideX, BALL_R + 0.04, LANE_Z_START + 1.05);
       ball.position.copy(returnStart);
-      returnAnim = { ball, from: returnStart, to: stopBeforeRack, home: ball.userData.home.clone(), t: 0 };
+      returnAnim = { ball, from: returnStart, to: stopBeforeRedLine, t: 0 };
 
-      let message = '';
-      let shouldResetPins = false;
-      let finishGame = false;
-
+      let message = '', shouldResetPins = false, finishGame = false;
       if (lane.frame < 10) {
         if (lane.ballInFrame === 1) {
-          if (hit === 10) {
-            message = 'Страйк! (X)';
-            shouldResetPins = true;
-            lane.frame++;
-            lane.ballInFrame = 1;
-            lane.firstRollPts = 0;
-          } else {
-            message = hit === 0 ? 'Мимо! Остались все 10.' : `Сбил ${hit}. Осталось ${10 - hit}.`;
-            lane.firstRollPts = hit;
-            lane.ballInFrame = 2;
-            clearFallenPins(lane);
-          }
+          if (hit === 10) { message = 'Страйк! (X)'; shouldResetPins = true; lane.frame++; lane.ballInFrame = 1; lane.firstRollPts = 0; }
+          else { message = hit === 0 ? 'Мимо! Остались все 10.' : `Сбил ${hit}. Осталось ${10 - hit}.`; lane.firstRollPts = hit; lane.ballInFrame = 2; clearFallenPins(lane); }
         } else {
-          if (lane.firstRollPts + hit === 10) message = 'Спэр! (/)';
-          else message = hit === 0 ? 'Мимо! (0)' : `Добил ещё ${hit}.`;
-          shouldResetPins = true;
-          lane.frame++;
-          lane.ballInFrame = 1;
-          lane.firstRollPts = 0;
+          message = (lane.firstRollPts + hit === 10) ? 'Спэр! (/)' : (hit === 0 ? 'Мимо! (0)' : `Добил ещё ${hit}.`);
+          shouldResetPins = true; lane.frame++; lane.ballInFrame = 1; lane.firstRollPts = 0;
         }
       } else {
         if (lane.ballInFrame === 1) {
           lane.firstRollPts = hit;
-          if (hit === 10) {
-            message = 'Страйк в 10-м! (+2 броска)';
-            shouldResetPins = true;
-            lane.ballInFrame = 2;
-          } else {
-            message = hit === 0 ? 'Мимо!' : `Сбил ${hit}. Осталось ${10 - hit}.`;
-            clearFallenPins(lane);
-            lane.ballInFrame = 2;
-          }
+          if (hit === 10) { message = 'Страйк в 10-м! (+2 броска)'; shouldResetPins = true; lane.ballInFrame = 2; }
+          else { message = hit === 0 ? 'Мимо!' : `Сбил ${hit}. Осталось ${10 - hit}.`; clearFallenPins(lane); lane.ballInFrame = 2; }
         } else if (lane.ballInFrame === 2) {
           if (lane.firstRollPts === 10) {
             if (hit === 10) { message = 'Ещё страйк! (+1 бросок)'; shouldResetPins = true; }
             else { message = hit === 0 ? 'Мимо!' : `Сбил ${hit}.`; clearFallenPins(lane); }
             lane.ballInFrame = 3;
-          } else if (lane.firstRollPts + hit === 10) {
-            message = 'Спэр в 10-м! (+1 бросок)';
-            shouldResetPins = true;
-            lane.ballInFrame = 3;
-          } else {
-            message = hit === 0 ? 'Мимо! Партия окончена.' : `Сбил ${hit}. Партия окончена.`;
-            finishGame = true;
-          }
+          } else if (lane.firstRollPts + hit === 10) { message = 'Спэр в 10-м! (+1 бросок)'; shouldResetPins = true; lane.ballInFrame = 3; }
+          else { message = hit === 0 ? 'Мимо! Партия окончена.' : `Сбил ${hit}. Партия окончена.`; finishGame = true; }
         } else {
           message = hit === 10 ? 'Финальный страйк!' : (hit === 0 ? 'Мимо! Конец игры.' : `Финал: +${hit}.`);
           finishGame = true;
@@ -1199,10 +1187,7 @@
       setTimeout(() => {
         if (shouldResetPins) resetPins(lane);
         speakLine(message);
-        ballRolling = false;
-        activeBall = null;
-        inLaneMode = false;
-        throwUI.style.display = 'none';
+        ballRolling = false; activeBall = null; inLaneMode = false; throwUI.style.display = 'none';
         if (finishGame) openEndModal();
         updateHud();
       }, 950);
@@ -1283,11 +1268,9 @@
         const lane = currentLane();
         for (const p of lane.pins) {
           if (p.visible && !p.userData.down && Math.hypot(activeBall.position.x - p.position.x, activeBall.position.z - p.position.z) < 0.24) {
-            p.userData.down = true;
-            knockedThisThrow++;
+            p.userData.down = true; knockedThisThrow++;
             p.userData.vx = (p.position.x - activeBall.position.x) * 8 + (Math.random() - 0.5) * 2;
-            p.userData.vz = ballVel.z * 0.55;
-            p.userData.vr = (Math.random() > 0.5 ? 1 : -1) * 9;
+            p.userData.vz = ballVel.z * 0.55; p.userData.vr = (Math.random() > 0.5 ? 1 : -1) * 9;
           }
         }
         for (const p of lane.pins) {
@@ -1300,9 +1283,10 @@
       }
 
       if (returnAnim) {
-        returnAnim.t += dt * 1.35;
-        returnAnim.ball.position.lerpVectors(returnAnim.from, returnAnim.to, Math.min(1, returnAnim.t));
-        returnAnim.ball.rotation.z += dt * 6;
+        returnAnim.t += dt * 0.72;
+        const ease = 1 - Math.pow(1 - Math.min(1, returnAnim.t), 2);
+        returnAnim.ball.position.lerpVectors(returnAnim.from, returnAnim.to, ease);
+        returnAnim.ball.rotation.x += dt * 11 * (1 - ease * 0.7);
         if (returnAnim.t >= 1) returnAnim = null;
       }
 
