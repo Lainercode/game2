@@ -58,7 +58,12 @@
       pointer-events: none; text-align: center;
     }
 
-    /* Стартовая страница: фасад клуба, неоновая вывеска и дверь со словом СТАРТ */
+    #err-box {
+      position: fixed; left: 10px; right: 10px; bottom: 10px; z-index: 90;
+      background: rgba(127, 29, 29, 0.95); border: 1px solid #fca5a5; color: #fff;
+      padding: 10px 12px; border-radius: 10px; font-size: 12px; display: none; word-break: break-word;
+    }
+
     #start-overlay {
       position: fixed; inset: 0; z-index: 50;
       display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
@@ -123,6 +128,7 @@
   </div>
 
   <div id="toast"></div>
+  <div id="err-box"></div>
 
   <div id="throw-ui">
     <div id="throw-hint">Свайп вверх по экрану — бросок (чем резче, тем быстрее)</div>
@@ -154,17 +160,26 @@
     </div>
   </div>
 
+  <script>
+    const errBox = document.getElementById('err-box');
+    function showError(msg) {
+      errBox.style.display = 'block';
+      errBox.textContent = 'Ошибка: ' + msg;
+    }
+    window.addEventListener('error', e => showError(e.message || 'script error'));
+    window.addEventListener('unhandledrejection', e => showError(String(e.reason || 'promise error')));
+  </script>
+
   <script type="importmap">
   {
     "imports": {
-      "three": "https://unpkg.com/three@0.169.0/build/three.module.js"
+      "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js"
     }
   }
   </script>
   <script type="module">
     import * as THREE from 'three';
 
-    // === РЕАЛЬНЫЕ РАЗМЕРЫ (1 ед. = 1 метр) ===
     const LANE_LEN = 18.29;
     const LANE_W = 1.07;
     const APPROACH_LEN = 4.6;
@@ -267,7 +282,6 @@
       scene.add(strip);
     }
 
-    // === ПЕРСОНАЖИ, БОЛЕЕ ПОХОЖИЕ НА ЛЮДЕЙ ===
     function createHumanMesh(shirtColor, pantsColor, skinColor, hairColor) {
       const g = new THREE.Group();
       const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.65 });
@@ -275,21 +289,17 @@
       const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.85 });
       const hairMat = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.8 });
 
-      // Ноги (левая и правая)
-      const legGeo = new THREE.CapsuleGeometry(0.085, 0.56, 6, 10);
+      const legGeo = new THREE.CylinderGeometry(0.085, 0.072, 0.72, 10);
       const legL = new THREE.Mesh(legGeo, pantsMat); legL.position.set(-0.11, 0.42, 0);
       const legR = new THREE.Mesh(legGeo, pantsMat); legR.position.set(0.11, 0.42, 0);
 
-      // Торс и плечи
-      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.34, 6, 12), shirtMat);
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.17, 0.64, 12), shirtMat);
       torso.position.set(0, 1.14, 0);
 
-      // Руки
-      const armGeo = new THREE.CapsuleGeometry(0.055, 0.42, 5, 8);
-      const armL = new THREE.Mesh(armGeo, shirtMat); armL.position.set(-0.27, 1.12, 0); armL.rotation.z = 0.08;
-      const armR = new THREE.Mesh(armGeo, shirtMat); armR.position.set(0.27, 1.12, 0); armR.rotation.z = -0.08;
+      const armGeo = new THREE.CylinderGeometry(0.055, 0.048, 0.52, 8);
+      const armL = new THREE.Mesh(armGeo, shirtMat); armL.position.set(-0.28, 1.12, 0); armL.rotation.z = 0.08;
+      const armR = new THREE.Mesh(armGeo, shirtMat); armR.position.set(0.28, 1.12, 0); armR.rotation.z = -0.08;
 
-      // Шея и голова + волосы
       const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.1, 10), skinMat);
       neck.position.set(0, 1.5, 0);
       const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 14), skinMat);
@@ -303,24 +313,17 @@
       return g;
     }
 
-    // === 4 ДОРОЖКИ СО СЛУЧАЙНОЙ СКРЫТОЙ СЛОЖНОСТЬЮ СОПЕРНИКОВ ===
     const lanes = [];
     const clickableObjects = [];
     let currentLaneIdx = 1;
 
-    // 4 уровня сложности от самой лёгкой до самой сложной, перемешаны случайно
     const DIFFICULTIES = [
       { label: 'easy',   minPts: 2, maxPts: 5,  strikeChance: 0.05 },
       { label: 'normal', minPts: 4, maxPts: 7,  strikeChance: 0.15 },
       { label: 'hard',   minPts: 6, maxPts: 9,  strikeChance: 0.30 },
       { label: 'pro',    minPts: 8, maxPts: 10, strikeChance: 0.55 }
     ];
-    let laneDifficulties = [];
-
-    function shuffleDifficulties() {
-      laneDifficulties = DIFFICULTIES.slice().sort(() => Math.random() - 0.5);
-    }
-    shuffleDifficulties();
+    let laneDifficulties = DIFFICULTIES.slice().sort(() => Math.random() - 0.5);
 
     function createPinMesh() {
       const g = new THREE.Group();
@@ -359,8 +362,7 @@
         ctx.fillStyle = '#cbd5e1'; ctx.font = '12px sans-serif';
         ctx.fillText(String(i + 1), bx + 16, 98);
         ctx.fillStyle = '#fff'; ctx.font = 'bold 20px monospace';
-        const val = scores[i] !== undefined ? String(scores[i]) : '-';
-        ctx.fillText(val, bx + 11, 140);
+        ctx.fillText(scores[i] !== undefined ? String(scores[i]) : '-', bx + 11, 140);
       }
       sb.tex.needsUpdate = true;
     }
@@ -427,7 +429,6 @@
         return m;
       });
 
-      // Соперник на каждой дорожке
       const rivalColors = [0xef4444, 0x22c55e, 0xa855f7, 0xf97316];
       const rivalMesh = createHumanMesh(rivalColors[i], 0x1f2937, 0xe8b990, 0x291d16);
       rivalMesh.position.set(lx - 0.82, 0, LANE_Z_START + 2.0);
@@ -440,7 +441,6 @@
       });
     }
 
-    // === БАР И БАРМЕН ===
     const barCounter = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.08, 6.8), new THREE.MeshStandardMaterial({ color: 0x3b2316, roughness: 0.4 }));
     barCounter.position.set(8.1, 0.54, 2.8); scene.add(barCounter);
 
@@ -461,7 +461,6 @@
     scene.add(bartender);
     clickableObjects.push(bartender);
 
-    // Оживлённые посетители
     const npcWalkers = [];
     const npcShirts = [0x3b82f6, 0xa855f7, 0x10b981, 0xf59e0b, 0xec4899];
     for (let i = 0; i < 5; i++) {
@@ -472,61 +471,39 @@
       npcWalkers.push(npc);
     }
 
-    // === ЗВУК: музыка громче, голоса Гугл тише ===
-    let audioCtx = null;
-    let musicTrackIdx = 0;
-    let musicInterval = null;
+    let audioCtx = null, musicTrackIdx = 0, musicInterval = null;
     const TRACK_NAMES = ['Клубный фанк', 'Неоновый чилл', 'Диско-ритм'];
 
     function initAudio() {
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       if (audioCtx.state === 'suspended') audioCtx.resume();
-      if (!musicInterval) startClubMusic();
-    }
-
-    function playNote(freq, dur, vol = 0.06, type = 'triangle') {
-      if (!audioCtx || audioCtx.state !== 'running') return;
-      const now = audioCtx.currentTime;
-      const o = audioCtx.createOscillator();
-      const g = audioCtx.createGain();
-      o.type = type; o.frequency.value = freq;
-      g.gain.setValueAtTime(0.001, now);
-      g.gain.linearRampToValueAtTime(vol, now + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-      o.connect(g).connect(audioCtx.destination);
-      o.start(now); o.stop(now + dur + 0.02);
-    }
-
-    function startClubMusic() {
-      const patterns = [
-        [110, 130.8, 146.8, 164.8],
-        [98, 123.5, 146.8, 196],
-        [130.8, 164.8, 196, 220]
-      ];
-      let step = 0;
-      musicInterval = setInterval(() => {
-        const notes = patterns[musicTrackIdx];
-        playNote(notes[step % notes.length], 0.36, 0.065, 'triangle');
-        if (step % 2 === 0) playNote(55, 0.16, 0.085, 'sine');
-        step++;
-        if (step % 32 === 0) {
-          musicTrackIdx = (musicTrackIdx + 1) % patterns.length;
-          document.getElementById('music-pill').textContent = `🎵 ${TRACK_NAMES[musicTrackIdx]}`;
-        }
-      }, 420);
+      if (!musicInterval) {
+        const patterns = [[110, 130.8, 146.8, 164.8], [98, 123.5, 146.8, 196], [130.8, 164.8, 196, 220]];
+        let step = 0;
+        musicInterval = setInterval(() => {
+          if (!audioCtx || audioCtx.state !== 'running') return;
+          const now = audioCtx.currentTime;
+          const freq = patterns[musicTrackIdx][step % 4];
+          const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+          o.type = 'triangle'; o.frequency.value = freq;
+          g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(0.065, now + 0.02); g.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+          o.connect(g).connect(audioCtx.destination); o.start(now); o.stop(now + 0.38);
+          step++;
+          if (step % 32 === 0) {
+            musicTrackIdx = (musicTrackIdx + 1) % patterns.length;
+            document.getElementById('music-pill').textContent = `🎵 ${TRACK_NAMES[musicTrackIdx]}`;
+          }
+        }, 420);
+      }
     }
 
     function playRollSound() {
       if (!audioCtx) return;
       const now = audioCtx.currentTime;
-      const o = audioCtx.createOscillator();
-      const g = audioCtx.createGain();
-      o.type = 'sine'; o.frequency.setValueAtTime(58, now);
-      o.frequency.linearRampToValueAtTime(42, now + 1.2);
-      g.gain.setValueAtTime(0.075, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 1.3);
-      o.connect(g).connect(audioCtx.destination);
-      o.start(now); o.stop(now + 1.35);
+      const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(58, now); o.frequency.linearRampToValueAtTime(42, now + 1.2);
+      g.gain.setValueAtTime(0.075, now); g.gain.exponentialRampToValueAtTime(0.001, now + 1.3);
+      o.connect(g).connect(audioCtx.destination); o.start(now); o.stop(now + 1.35);
     }
 
     function playPinStrikeSound(count) {
@@ -534,30 +511,10 @@
       const now = audioCtx.currentTime;
       for (let i = 0; i < Math.min(8, Math.max(2, count)); i++) {
         const t = now + i * 0.035;
-        const o = audioCtx.createOscillator();
-        const g = audioCtx.createGain();
-        o.type = 'square';
-        o.frequency.setValueAtTime(260 + Math.random() * 520, t);
-        o.frequency.exponentialRampToValueAtTime(85, t + 0.08);
-        g.gain.setValueAtTime(0.095, t);
-        g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
-        o.connect(g).connect(audioCtx.destination);
-        o.start(t); o.stop(t + 0.1);
-      }
-    }
-
-    function speakLine(text) {
-      showToast(text);
-      if ('speechSynthesis' in window) {
-        try {
-          const u = new SpeechSynthesisUtterance(text);
-          u.lang = 'ru-RU';
-          u.rate = 1.02;
-          u.pitch = 0.96;
-          u.volume = 0.35; // голоса заметно тише музыки
-          window.speechSynthesis.cancel();
-          window.speechSynthesis.speak(u);
-        } catch {}
+        const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+        o.type = 'square'; o.frequency.setValueAtTime(260 + Math.random() * 520, t); o.frequency.exponentialRampToValueAtTime(85, t + 0.08);
+        g.gain.setValueAtTime(0.095, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+        o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 0.1);
       }
     }
 
@@ -569,12 +526,21 @@
       toastTimer = setTimeout(() => el.style.display = 'none', 2800);
     }
 
-    // === ИГРОВАЯ ЛОГИКА ===
+    function speakLine(text) {
+      showToast(text);
+      if ('speechSynthesis' in window) {
+        try {
+          const u = new SpeechSynthesisUtterance(text);
+          u.lang = 'ru-RU'; u.rate = 1.02; u.pitch = 0.96; u.volume = 0.35;
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.speak(u);
+        } catch {}
+      }
+    }
+
     let playing = false, inLaneMode = false, ballRolling = false;
-    let activeBall = null, ballVel = new THREE.Vector3();
-    let returnAnim = null;
-    let effectType = null, effectTime = 0;
-    let rivalTimer = 11;
+    let activeBall = null, ballVel = new THREE.Vector3(), returnAnim = null;
+    let effectType = null, effectTime = 0, rivalTimer = 11;
 
     const scorePill = document.getElementById('score-pill');
     const effectPill = document.getElementById('effect-pill');
@@ -593,25 +559,20 @@
         effectPill.textContent = effectType === 'drunk'
           ? `Бурбон: шатает (${Math.ceil(effectTime)}с)`
           : `Эспрессо: точность + (${Math.ceil(effectTime)}с)`;
-      } else {
-        effectPill.style.display = 'none';
-      }
+      } else effectPill.style.display = 'none';
     }
 
     function resetPins(lane) {
       for (const p of lane.pins) {
-        p.userData.down = false;
-        p.userData.vx = p.userData.vz = p.userData.vr = 0;
-        p.position.set(p.userData.homeX, 0.08, p.userData.homeZ);
-        p.rotation.set(0, 0, 0);
+        p.userData.down = false; p.userData.vx = p.userData.vz = p.userData.vr = 0;
+        p.position.set(p.userData.homeX, 0.08, p.userData.homeZ); p.rotation.set(0, 0, 0);
       }
     }
 
     function enterLaneMode(ball) {
       if (ballRolling) return;
       currentLaneIdx = ball.userData.laneIdx;
-      inLaneMode = true;
-      activeBall = ball;
+      inLaneMode = true; activeBall = ball;
       yaw = 0; pitch = -0.08;
       camera.position.set(LANE_XS[currentLaneIdx], 1.55, LANE_Z_START + 2.3);
       ball.position.set(LANE_XS[currentLaneIdx] + 0.16, 0.92, LANE_Z_START + 1.35);
@@ -620,12 +581,8 @@
     }
 
     function leaveLaneMode() {
-      inLaneMode = false;
-      throwUI.style.display = 'none';
-      if (activeBall && !ballRolling) {
-        activeBall.position.copy(activeBall.userData.home);
-        activeBall = null;
-      }
+      inLaneMode = false; throwUI.style.display = 'none';
+      if (activeBall && !ballRolling) { activeBall.position.copy(activeBall.userData.home); activeBall = null; }
     }
     document.getElementById('leave-lane-btn').onclick = leaveLaneMode;
 
@@ -635,7 +592,6 @@
       let drift = sideOffset;
       if (effectType === 'drunk') drift += (Math.random() - 0.5) * 2.2;
       if (effectType === 'focus') drift *= 0.25;
-
       activeBall.position.set(LANE_XS[currentLaneIdx], BALL_R + 0.08, LANE_Z_START + 0.35);
       ballVel.set(drift, 0, -speed);
       playRollSound();
@@ -645,25 +601,19 @@
       const l = currentLane();
       document.getElementById('end-title').textContent = l.playerTotal >= l.rivalTotal ? 'Победа!' : 'Соперник впереди';
       document.getElementById('end-score').textContent = `Вы: ${l.playerTotal} — Соперник: ${l.rivalTotal}`;
-      const grid = document.getElementById('lane-choices');
-      grid.innerHTML = '';
+      const grid = document.getElementById('lane-choices'); grid.innerHTML = '';
       for (let i = 0; i < lanes.length; i++) {
         if (i === currentLaneIdx) continue;
-        const btn = document.createElement('button');
-        btn.className = 'btn';
-        btn.textContent = `Дорожка ${i + 1}`;
+        const btn = document.createElement('button'); btn.className = 'btn'; btn.textContent = `Дорожка ${i + 1}`;
         btn.onclick = () => {
-          shuffleDifficulties();
+          laneDifficulties = DIFFICULTIES.slice().sort(() => Math.random() - 0.5);
           currentLaneIdx = i;
           const nl = currentLane();
           nl.playerScores = []; nl.rivalScores = []; nl.playerTotal = 0; nl.rivalTotal = 0; nl.frame = 1;
-          resetPins(nl);
-          drawScoreboard(nl.sb, `LANE ${i + 1}`, [], 0, 1);
+          resetPins(nl); drawScoreboard(nl.sb, `LANE ${i + 1}`, [], 0, 1);
           endModal.style.display = 'none';
-          camera.position.set(LANE_XS[i], 1.65, LANE_Z_START + 3.4);
-          yaw = 0; pitch = 0;
-          updateHud();
-          speakLine(`Новая дорожка ${i + 1}. Посмотрим, кто сильнее!`);
+          camera.position.set(LANE_XS[i], 1.65, LANE_Z_START + 3.4); yaw = 0; pitch = 0;
+          updateHud(); speakLine(`Новая дорожка ${i + 1}. Посмотрим, кто сильнее!`);
         };
         grid.appendChild(btn);
       }
@@ -675,53 +625,26 @@
       let knocked = 0;
       for (const p of lane.pins) if (p.userData.down) knocked++;
       if (knocked > 0) playPinStrikeSound(knocked);
-
-      lane.playerTotal += knocked;
-      lane.playerScores.push(knocked);
+      lane.playerTotal += knocked; lane.playerScores.push(knocked);
       drawScoreboard(lane.sb, `LANE ${currentLaneIdx + 1}`, lane.playerScores, lane.playerTotal, lane.frame);
-
       if (knocked === 10) speakLine('Страйк! Вот это бросок!');
       else if (knocked >= 7) speakLine('Отлично, почти все кегли!');
       else if (knocked === 0) speakLine('Мимо! Ничего, бывает.');
       else speakLine(`Сбил ${knocked}.`);
-
       const ball = activeBall;
-      const home = ball.userData.home.clone();
-      returnAnim = { ball, from: new THREE.Vector3(LANE_XS[currentLaneIdx] + 0.85, 0.72, LANE_Z_END + 0.5), to: home, t: 0 };
-
+      returnAnim = { ball, from: new THREE.Vector3(LANE_XS[currentLaneIdx] + 0.85, 0.72, LANE_Z_END + 0.5), to: ball.userData.home.clone(), t: 0 };
       setTimeout(() => {
-        resetPins(lane);
-        ballRolling = false;
-        activeBall = null;
-        inLaneMode = false;
-        throwUI.style.display = 'none';
-        if (lane.frame >= 10) {
-          openEndModal();
-        } else {
-          lane.frame++;
-          updateHud();
-        }
+        resetPins(lane); ballRolling = false; activeBall = null; inLaneMode = false; throwUI.style.display = 'none';
+        if (lane.frame >= 10) openEndModal();
+        else { lane.frame++; updateHud(); }
       }, 1500);
-
       updateHud();
     }
 
-    // === БАР ===
-    document.getElementById('drink-bourbon').onclick = () => {
-      effectType = 'drunk'; effectTime = 25;
-      barModal.style.display = 'none';
-      speakLine('Осторожнее с бурбоном, руки поведёт!');
-      updateHud();
-    };
-    document.getElementById('drink-espresso').onclick = () => {
-      effectType = 'focus'; effectTime = 30;
-      barModal.style.display = 'none';
-      speakLine('Эспрессо готов — теперь точно в цель!');
-      updateHud();
-    };
+    document.getElementById('drink-bourbon').onclick = () => { effectType = 'drunk'; effectTime = 25; barModal.style.display = 'none'; speakLine('Осторожнее с бурбоном, руки поведёт!'); updateHud(); };
+    document.getElementById('drink-espresso').onclick = () => { effectType = 'focus'; effectTime = 30; barModal.style.display = 'none'; speakLine('Эспрессо готов — теперь точно в цель!'); updateHud(); };
     document.getElementById('close-bar').onclick = () => barModal.style.display = 'none';
 
-    // === НАЖАТИЕ НА ОБЪЕКТ БЕЗ ПРИЦЕЛА ===
     const raycaster = new THREE.Raycaster();
     function pickObjectAtClient(clientX, clientY) {
       const ndc = new THREE.Vector2((clientX / innerWidth) * 2 - 1, -(clientY / innerHeight) * 2 + 1);
@@ -733,9 +656,7 @@
       return o;
     }
 
-    // === УПРАВЛЕНИЕ ===
-    const keys = {};
-    let yaw = 0, pitch = 0;
+    const keys = {}; let yaw = 0, pitch = 0;
     addEventListener('keydown', e => keys[e.code] = true);
     addEventListener('keyup', e => keys[e.code] = false);
 
@@ -749,34 +670,19 @@
     let ptrId = null, startX = 0, startY = 0, startTime = 0, lastX = 0, lastY = 0, holdWalk = false;
     renderer.domElement.addEventListener('pointerdown', e => {
       if (!playing || barModal.style.display === 'flex' || endModal.style.display === 'flex') return;
-      ptrId = e.pointerId;
-      startX = lastX = e.clientX;
-      startY = lastY = e.clientY;
-      startTime = performance.now();
-      holdWalk = false;
+      ptrId = e.pointerId; startX = lastX = e.clientX; startY = lastY = e.clientY; startTime = performance.now(); holdWalk = false;
     });
-
     renderer.domElement.addEventListener('pointermove', e => {
       if (!playing || e.pointerId !== ptrId) return;
-      const dx = e.clientX - lastX;
-      const dy = e.clientY - lastY;
-      if (!inLaneMode) {
-        yaw -= dx * 0.0038;
-        pitch = Math.max(-1.05, Math.min(1.05, pitch - dy * 0.0038));
-      }
+      const dx = e.clientX - lastX, dy = e.clientY - lastY;
+      if (!inLaneMode) { yaw -= dx * 0.0038; pitch = Math.max(-1.05, Math.min(1.05, pitch - dy * 0.0038)); }
       lastX = e.clientX; lastY = e.clientY;
     });
-
     renderer.domElement.addEventListener('pointerup', e => {
       if (!playing || e.pointerId !== ptrId) return;
-      const dtMs = Math.max(40, performance.now() - startTime);
-      const totalDy = startY - e.clientY;
-      const totalDx = e.clientX - startX;
-
+      const dtMs = Math.max(40, performance.now() - startTime), totalDy = startY - e.clientY, totalDx = e.clientX - startX;
       if (inLaneMode && !ballRolling && totalDy > 55) {
-        const speed = Math.min(16.5, Math.max(6.2, (totalDy / dtMs) * 14));
-        const side = Math.max(-2.2, Math.min(2.2, (totalDx / innerWidth) * 6.5));
-        launchBall(speed, side);
+        launchBall(Math.min(16.5, Math.max(6.2, (totalDy / dtMs) * 14)), Math.max(-2.2, Math.min(2.2, (totalDx / innerWidth) * 6.5)));
       } else if (!inLaneMode && Math.hypot(totalDx, totalDy) < 22 && dtMs < 420) {
         const obj = pickObjectAtClient(e.clientX, e.clientY);
         if (obj?.userData.interactType === 'ball') enterLaneMode(obj);
@@ -785,24 +691,13 @@
       ptrId = null; holdWalk = false;
     });
 
-    // === ГЛАВНЫЙ ЦИКЛ ===
     let prev = performance.now();
     function loop(now) {
       requestAnimationFrame(loop);
-      const dt = Math.min(0.05, (now - prev) / 1000);
-      prev = now;
-
-      if (playing && effectType) {
-        effectTime -= dt;
-        if (effectTime <= 0) { effectType = null; effectTime = 0; }
-        updateHud();
-      }
-
+      const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
+      if (playing && effectType) { effectTime -= dt; if (effectTime <= 0) { effectType = null; effectTime = 0; } updateHud(); }
       const drunkSway = effectType === 'drunk' ? Math.sin(now * 0.004) * 0.05 : 0;
-      camera.rotation.order = 'YXZ';
-      camera.rotation.y = yaw + drunkSway * 0.4;
-      camera.rotation.x = pitch;
-      camera.rotation.z = drunkSway;
+      camera.rotation.order = 'YXZ'; camera.rotation.y = yaw + drunkSway * 0.4; camera.rotation.x = pitch; camera.rotation.z = drunkSway;
 
       if (playing && !inLaneMode && barModal.style.display !== 'flex' && endModal.style.display !== 'flex') {
         if (ptrId !== null && (now - startTime) > 550) holdWalk = true;
@@ -816,27 +711,16 @@
       }
 
       if (ballRolling && activeBall) {
-        activeBall.position.addScaledVector(ballVel, dt);
-        activeBall.rotation.x -= ballVel.z * dt * 3;
+        activeBall.position.addScaledVector(ballVel, dt); activeBall.rotation.x -= ballVel.z * dt * 3;
         const lane = currentLane();
-
         for (const p of lane.pins) {
-          if (p.userData.down) continue;
-          const dist = Math.hypot(activeBall.position.x - p.position.x, activeBall.position.z - p.position.z);
-          if (dist < 0.24) {
-            p.userData.down = true;
-            p.userData.vx = (p.position.x - activeBall.position.x) * 8 + (Math.random() - 0.5) * 2;
-            p.userData.vz = ballVel.z * 0.55;
-            p.userData.vr = (Math.random() > 0.5 ? 1 : -1) * 9;
+          if (!p.userData.down && Math.hypot(activeBall.position.x - p.position.x, activeBall.position.z - p.position.z) < 0.24) {
+            p.userData.down = true; p.userData.vx = (p.position.x - activeBall.position.x) * 8 + (Math.random() - 0.5) * 2;
+            p.userData.vz = ballVel.z * 0.55; p.userData.vr = (Math.random() > 0.5 ? 1 : -1) * 9;
           }
         }
         for (const p of lane.pins) {
-          if (p.userData.down) {
-            p.position.x += p.userData.vx * dt;
-            p.position.z += p.userData.vz * dt;
-            p.rotation.x -= p.userData.vr * dt;
-            p.userData.vx *= 0.94; p.userData.vz *= 0.94;
-          }
+          if (p.userData.down) { p.position.x += p.userData.vx * dt; p.position.z += p.userData.vz * dt; p.rotation.x -= p.userData.vr * dt; p.userData.vx *= 0.94; p.userData.vz *= 0.94; }
         }
         if (activeBall.position.z < LANE_Z_END + 0.15) finishThrow();
       }
@@ -847,46 +731,35 @@
         if (returnAnim.t >= 1) returnAnim = null;
       }
 
-      // Анимация ходьбы посетителей
       for (const npc of npcWalkers) {
         npc.position.x += npc.userData.dir * npc.userData.speed * dt;
         npc.rotation.y = npc.userData.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
         if (npc.position.x > npc.userData.maxX) npc.userData.dir = -1;
         if (npc.position.x < npc.userData.minX) npc.userData.dir = 1;
         const swing = Math.sin(now * 0.008 + npc.userData.phase) * 0.42;
-        npc.userData.parts.legL.rotation.x = swing;
-        npc.userData.parts.legR.rotation.x = -swing;
-        npc.userData.parts.armL.rotation.x = -swing * 0.7;
-        npc.userData.parts.armR.rotation.x = swing * 0.7;
+        npc.userData.parts.legL.rotation.x = swing; npc.userData.parts.legR.rotation.x = -swing;
+        npc.userData.parts.armL.rotation.x = -swing * 0.7; npc.userData.parts.armR.rotation.x = swing * 0.7;
       }
 
-      // Соперники на дорожках (сложность скрыта и перемешана)
       if (playing && endModal.style.display !== 'flex') {
         rivalTimer -= dt;
         if (rivalTimer <= 0) {
           rivalTimer = 14 + Math.random() * 5;
           const diff = laneDifficulties[currentLaneIdx] || DIFFICULTIES[1];
-          const isStrike = Math.random() < diff.strikeChance;
-          const pts = isStrike ? 10 : (diff.minPts + Math.floor(Math.random() * (diff.maxPts - diff.minPts + 1)));
-          const l = currentLane();
-          l.rivalTotal += pts;
-          l.rivalScores.push(pts);
+          const pts = Math.random() < diff.strikeChance ? 10 : (diff.minPts + Math.floor(Math.random() * (diff.maxPts - diff.minPts + 1)));
+          const l = currentLane(); l.rivalTotal += pts; l.rivalScores.push(pts);
           drawScoreboard(l.sb, `LANE ${currentLaneIdx + 1}`, l.playerScores, l.playerTotal, l.frame);
           playPinStrikeSound(pts);
-          if (pts === 10) speakLine('Страйк! Попробуй догнать!');
-          else speakLine(`Я сбил ${pts}. Твоя очередь!`);
+          speakLine(pts === 10 ? 'Страйк! Попробуй догнать!' : `Я сбил ${pts}. Твоя очередь!`);
           updateHud();
         }
       }
-
       renderer.render(scene, camera);
     }
     requestAnimationFrame(loop);
 
     addEventListener('resize', () => {
-      camera.aspect = innerWidth / innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(innerWidth, innerHeight);
+      camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
     });
   </script>
 </body>
