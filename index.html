@@ -457,7 +457,7 @@
     const bartender = createHumanMesh(0x111827, 0x0f172a, 0xf1c27d, 0x1c1917);
     bartender.position.set(9.2, 0, 2.8);
     bartender.rotation.y = -Math.PI / 2;
-    bartender.userData = { interactType: 'bartender' };
+    bartender.userData.interactType = 'bartender';
     scene.add(bartender);
     clickableObjects.push(bartender);
 
@@ -466,7 +466,7 @@
     for (let i = 0; i < 5; i++) {
       const npc = createHumanMesh(npcShirts[i], 0x1e293b, 0xedc49b, 0x3b2f2f);
       npc.position.set(-7 + i * 3.1, 0, 2.4 + (i % 3) * 1.3);
-      npc.userData = { minX: -7.5, maxX: 6.2, dir: i % 2 === 0 ? 1 : -1, speed: 0.9 + (i % 3) * 0.25, phase: i * 1.3 };
+      npc.userData = { ...npc.userData, minX: -7.5, maxX: 6.2, dir: i % 2 === 0 ? 1 : -1, speed: 0.9 + (i % 3) * 0.25, phase: i * 1.3 };
       scene.add(npc);
       npcWalkers.push(npc);
     }
@@ -512,7 +512,8 @@
       for (let i = 0; i < Math.min(8, Math.max(2, count)); i++) {
         const t = now + i * 0.035;
         const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
-        o.type = 'square'; o.frequency.setValueAtTime(260 + Math.random() * 520, t); o.frequency.exponentialRampToValueAtTime(85, t + 0.08);
+        o.type = 'square';
+        o.frequency.setValueAtTime(260 + Math.random() * 520, t); o.frequency.exponentialRampToValueAtTime(85, t + 0.08);
         g.gain.setValueAtTime(0.095, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
         o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 0.1);
       }
@@ -736,9 +737,11 @@
         npc.rotation.y = npc.userData.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
         if (npc.position.x > npc.userData.maxX) npc.userData.dir = -1;
         if (npc.position.x < npc.userData.minX) npc.userData.dir = 1;
+        const parts = npc.userData?.parts;
+        if (!parts) continue;
         const swing = Math.sin(now * 0.008 + npc.userData.phase) * 0.42;
-        npc.userData.parts.legL.rotation.x = swing; npc.userData.parts.legR.rotation.x = -swing;
-        npc.userData.parts.armL.rotation.x = -swing * 0.7; npc.userData.parts.armR.rotation.x = swing * 0.7;
+        parts.legL.rotation.x = swing; parts.legR.rotation.x = -swing;
+        parts.armL.rotation.x = -swing * 0.7; parts.armR.rotation.x = swing * 0.7;
       }
 
       if (playing && endModal.style.display !== 'flex') {
