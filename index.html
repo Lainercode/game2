@@ -1,1672 +1,1507 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
-  <title>Боулинг Клуб и Казино 3D</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
-    html, body { width: 100%; height: 100%; overflow: hidden; background: #090b14; font-family: system-ui, -apple-system, sans-serif; color: #f1f5f9; }
-    canvas { display: block; width: 100%; height: 100%; touch-action: none; position: relative; z-index: 5; }
-
-    #hud {
-      position: fixed; top: 10px; left: 10px; right: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 7px; z-index: 12; pointer-events: none;
-    }
-    .pill {
-      background: rgba(12, 14, 26, 0.86); border: 1px solid rgba(255,255,255,0.16);
-      padding: 6px 12px; border-radius: 9px; font-size: 12px; backdrop-filter: blur(6px);
-    }
-    .pill.accent { border-color: rgba(244, 114, 182, 0.6); color: #fbcfe8; font-weight: 600; }
-    .pill.gold { border-color: rgba(250, 204, 21, 0.65); color: #fef08a; font-weight: 600; }
-    .pill.buff { border-color: rgba(56, 189, 248, 0.6); color: #bae6fd; }
-    .pill.drunk { border-color: rgba(251, 146, 60, 0.65); color: #fed7aa; }
-    .pill.party { border-color: rgba(250, 204, 21, 0.85); color: #fef08a; font-weight: 700; }
-
-    .audio-ctrl {
-      margin-left: auto; pointer-events: auto; display: flex; align-items: center; gap: 8px;
-      background: rgba(18, 22, 38, 0.92); border: 1px solid rgba(250, 204, 21, 0.5);
-      padding: 5px 10px; border-radius: 9px; backdrop-filter: blur(6px);
-    }
-    #mute-btn { background: transparent; color: #fde68a; border: none; font-size: 12px; font-weight: 700; cursor: pointer; padding: 2px 4px; }
-    #mute-btn.muted { color: #fca5a5; }
-    #vol-slider { width: 72px; accent-color: #facc15; cursor: pointer; }
-
-    #throw-ui {
-      position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
-      display: none; flex-direction: column; align-items: center; gap: 8px; z-index: 18;
-    }
-    #throw-hint {
-      background: rgba(10, 12, 22, 0.9); border: 1px solid rgba(56, 189, 248, 0.55);
-      padding: 7px 16px; border-radius: 12px; font-size: 13px; color: #e0f2fe; text-align: center;
-    }
-    .throw-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
-    button.btn {
-      background: rgba(24, 28, 46, 0.94); color: #fff; border: 1px solid rgba(255,255,255,0.26);
-      padding: 9px 15px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer;
-    }
-    button.btn.gold { background: rgba(120, 80, 14, 0.92); border-color: rgba(250, 204, 21, 0.7); color: #fef08a; }
-    button.btn.spin-on { background: rgba(190, 24, 93, 0.95); border-color: #f472b6; color: #fff; }
-    button.btn:active { transform: scale(0.96); }
-
-    /* Скрытый источник потока для 3D VideoTexture на экране кинотеатра */
-    #cinema-frame {
-      position: fixed; width: 1px; height: 1px; opacity: 0; pointer-events: none; overflow: hidden; z-index: 1;
-    }
-    #cinema-video { width: 100%; height: 100%; display: block; }
-
-    /* Родная перемотка потока внутри области 3D-экрана по нажатию */
-    #cinema-seek-bar {
-      position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
-      width: min(86vw, 560px); z-index: 22; display: none;
-      background: rgba(9, 13, 26, 0.84); border: 1px solid rgba(147, 197, 253, 0.45);
-      border-radius: 10px; padding: 10px 12px; backdrop-filter: blur(6px);
-      flex-direction: column; gap: 8px;
-    }
-    .seek-row { display: flex; align-items: center; gap: 8px; }
-    #cinema-seek-range { flex: 1; accent-color: #38bdf8; cursor: pointer; }
-    #cinema-seek-time { font-size: 12px; font-variant-numeric: tabular-nums; color: #e2e8f0; min-width: 82px; text-align: right; }
-    .seek-btns { display: flex; gap: 6px; justify-content: flex-end; }
-    .seek-btn {
-      background: rgba(30, 41, 59, 0.92); color: #f8fafc; border: 1px solid rgba(255,255,255,0.22);
-      border-radius: 7px; padding: 5px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
-    }
-
-    #bar-modal, #end-modal, #roulette-modal, #slot-modal, #poker-modal {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none;
-      align-items: center; justify-content: center; z-index: 35; padding: 14px;
-    }
-    .modal-card {
-      width: 100%; max-width: 480px; background: #141726; border: 1px solid rgba(244,114,182,0.5);
-      border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; text-align: center;
-      max-height: 92vh; overflow-y: auto;
-    }
-    .modal-card.gold { border-color: rgba(250, 204, 21, 0.65); }
-    .drink-btn {
-      display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
-      background: #1d2238; border: 1px solid rgba(255,255,255,0.18); border-radius: 10px;
-      padding: 10px 12px; color: #f8fafc; cursor: pointer; text-align: left;
-    }
-    .drink-btn small { color: #94a3b8; font-size: 12px; }
-    .lane-grid, .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .btn-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px; }
-
-    .roul-felt {
-      background: radial-gradient(circle at 50% 35%, #15803d, #052e16 85%);
-      border: 3px solid #ca8a04; border-radius: 14px; padding: 10px;
-      display: flex; flex-direction: column; align-items: center; gap: 8px;
-    }
-    .roul-stage {
-      position: relative; width: 166px; height: 166px; border-radius: 50%;
-      border: 6px solid #eab308; box-shadow: 0 0 24px rgba(0,0,0,0.75);
-      background: #0b1120; overflow: hidden;
-    }
-    #roul-canvas { width: 100%; height: 100%; display: block; }
-    .chip-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; width: 100%; }
-    .chip-pick {
-      padding: 4px 7px; border-radius: 999px; border: 1px solid rgba(250,204,21,0.5);
-      background: rgba(15, 23, 42, 0.9); color: #fde68a; font-size: 11px; font-weight: 700; cursor: pointer;
-    }
-    .chip-pick.active { background: #eab308; color: #0f172a; border-color: #fff; }
-    .roul-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; width: 100%; }
-    .bet-cell {
-      position: relative; padding: 6px 2px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.28);
-      font-size: 11px; font-weight: 700; color: #fff; cursor: pointer;
-    }
-    .bet-cell.red { background: #991b1b; }
-    .bet-cell.blk { background: #111827; }
-    .bet-cell.grn { background: #15803d; }
-    .bet-cell.has-bet { outline: 2px solid #fde047; }
-    .bet-badge {
-      display: block; font-size: 9px; color: #fef08a; background: rgba(0,0,0,0.65);
-      border-radius: 4px; margin-top: 2px; padding: 0 2px;
-    }
-
-    .poker-felt {
-      background: radial-gradient(circle at 50% 45%, #15803d, #064e3b 85%);
-      border: 4px solid #78350f; border-radius: 60px; padding: 14px 12px;
-      display: flex; flex-direction: column; gap: 8px;
-    }
-    .cards-row { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; min-height: 68px; }
-    .playing-card {
-      width: 48px; height: 68px; background: #f8fafc; color: #0f172a; border-radius: 7px;
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      font-weight: 800; font-size: 16px; border: 1px solid #cbd5e1; cursor: pointer;
-    }
-    .playing-card.red { color: #dc2626; }
-    .playing-card.held { outline: 3px solid #facc15; transform: translateY(-4px); }
-
-    .slot-reels { display: flex; justify-content: center; gap: 12px; margin: 6px 0; }
-    .reel {
-      width: 68px; height: 68px; background: #090d1a; border: 2px solid rgba(250,204,21,0.65);
-      border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 32px;
-    }
-
-    #toast {
-      position: fixed; top: 58px; left: 50%; transform: translateX(-50%);
-      background: rgba(15, 20, 36, 0.92); border: 1px solid rgba(255,255,255,0.22);
-      padding: 8px 16px; border-radius: 10px; font-size: 13px; display: none; z-index: 25;
-      pointer-events: none; text-align: center;
-    }
-    #err-box {
-      position: fixed; left: 10px; right: 10px; bottom: 10px; z-index: 90;
-      background: rgba(127, 29, 29, 0.95); border: 1px solid #fca5a5; color: #fff;
-      padding: 10px 12px; border-radius: 10px; font-size: 12px; display: none; word-break: break-word;
-    }
-
-    #start-overlay {
-      position: fixed; inset: 0; z-index: 50;
-      display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
-      padding-bottom: 42px;
-      background:
-        radial-gradient(circle at 50% 24%, rgba(244,114,182,0.22), transparent 45%),
-        radial-gradient(circle at 22% 58%, rgba(56,189,248,0.18), transparent 40%),
-        linear-gradient(180deg, #070912 0%, #111529 52%, #090b12 100%);
-    }
-    .club-facade {
-      width: min(92vw, 520px); background: #131726; border: 2px solid rgba(255,255,255,0.12);
-      border-radius: 18px 18px 6px 6px; padding: 24px 22px 28px;
-      box-shadow: 0 0 50px rgba(0,0,0,0.85), inset 0 0 30px rgba(56,189,248,0.08);
-      display: flex; flex-direction: column; align-items: center; gap: 22px;
-    }
-    .neon-sign {
-      font-size: clamp(22px, 5vw, 32px); font-weight: 800; letter-spacing: 2px; color: #fdf2f8;
-      text-shadow: 0 0 10px #f472b6, 0 0 26px #ec4899, 0 0 42px #38bdf8;
-      border: 2px solid rgba(244,114,182,0.7); border-radius: 12px; padding: 10px 18px;
-      background: rgba(15, 10, 28, 0.85); text-align: center;
-    }
-    #start-door {
-      width: min(62vw, 220px); height: 210px;
-      background: linear-gradient(180deg, #271a16 0%, #160f0d 100%);
-      border: 3px solid #6b4c3b; border-radius: 8px 8px 0 0;
-      display: flex; align-items: center; justify-content: center; cursor: pointer;
-      box-shadow: 0 0 24px rgba(250, 204, 21, 0.18), inset 0 0 18px rgba(0,0,0,0.65);
-    }
-    #start-door span {
-      font-size: 24px; font-weight: 800; letter-spacing: 4px; color: #fde68a;
-      text-shadow: 0 0 12px rgba(250,204,21,0.65);
-    }
-  </style>
-  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>Боулинг Клуб и Казино 3D</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #090b14; font-family: system-ui, -apple-system, sans-serif; color: #f1f5f9; }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; position: relative; z-index: 5; }
+​#hud {
+position: fixed; top: 10px; left: 10px; right: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 7px; z-index: 12; pointer-events: none;
+}
+.pill {
+background: rgba(12, 14, 26, 0.86); border: 1px solid rgba(255,255,255,0.16);
+padding: 6px 12px; border-radius: 9px; font-size: 12px; backdrop-filter: blur(6px);
+}
+.pill.accent { border-color: rgba(244, 114, 182, 0.6); color: #fbcfe8; font-weight: 600; }
+.pill.gold { border-color: rgba(250, 204, 21, 0.65); color: #fef08a; font-weight: 600; }
+.pill.buff { border-color: rgba(56, 189, 248, 0.6); color: #bae6fd; }
+.pill.drunk { border-color: rgba(251, 146, 60, 0.65); color: #fed7aa; }
+.pill.party { border-color: rgba(250, 204, 21, 0.85); color: #fef08a; font-weight: 700; }
+​.audio-ctrl {
+margin-left: auto; pointer-events: auto; display: flex; align-items: center; gap: 8px;
+background: rgba(18, 22, 38, 0.92); border: 1px solid rgba(250, 204, 21, 0.5);
+padding: 5px 10px; border-radius: 9px; backdrop-filter: blur(6px);
+}
+#mute-btn { background: transparent; color: #fde68a; border: none; font-size: 12px; font-weight: 700; cursor: pointer; padding: 2px 4px; }
+#mute-btn.muted { color: #fca5a5; }
+#vol-slider { width: 72px; accent-color: #facc15; cursor: pointer; }
+​#throw-ui {
+position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+display: none; flex-direction: column; align-items: center; gap: 8px; z-index: 18;
+}
+#throw-hint {
+background: rgba(10, 12, 22, 0.9); border: 1px solid rgba(56, 189, 248, 0.55);
+padding: 7px 16px; border-radius: 12px; font-size: 13px; color: #e0f2fe; text-align: center;
+}
+.throw-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+button.btn {
+background: rgba(24, 28, 46, 0.94); color: #fff; border: 1px solid rgba(255,255,255,0.26);
+padding: 9px 15px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+button.btn.gold { background: rgba(120, 80, 14, 0.92); border-color: rgba(250, 204, 21, 0.7); color: #fef08a; }
+button.btn.spin-on { background: rgba(190, 24, 93, 0.95); border-color: #f472b6; color: #fff; }
+button.btn:active { transform: scale(0.96); }
+​/* Скрытый источник потока для 3D VideoTexture на экране кинотеатра */
+#cinema-frame {
+position: fixed; width: 1px; height: 1px; opacity: 0; pointer-events: none; overflow: hidden; z-index: 1;
+}
+#cinema-video { width: 100%; height: 100%; display: block; }
+​/* Родная перемотка потока внутри области 3D-экрана по нажатию */
+#cinema-seek-bar {
+position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+width: min(86vw, 560px); z-index: 22; display: none;
+background: rgba(9, 13, 26, 0.84); border: 1px solid rgba(147, 197, 253, 0.45);
+border-radius: 10px; padding: 10px 12px; backdrop-filter: blur(6px);
+flex-direction: column; gap: 8px;
+}
+.seek-row { display: flex; align-items: center; gap: 8px; }
+#cinema-seek-range { flex: 1; accent-color: #38bdf8; cursor: pointer; }
+#cinema-seek-time { font-size: 12px; font-variant-numeric: tabular-nums; color: #e2e8f0; min-width: 82px; text-align: right; }
+.seek-btns { display: flex; gap: 6px; justify-content: flex-end; }
+.seek-btn {
+background: rgba(30, 41, 59, 0.92); color: #f8fafc; border: 1px solid rgba(255,255,255,0.22);
+border-radius: 7px; padding: 5px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+​#bar-modal, #end-modal, #roulette-modal, #slot-modal, #poker-modal {
+position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none;
+align-items: center; justify-content: center; z-index: 35; padding: 14px;
+}
+.modal-card {
+width: 100%; max-width: 480px; background: #141726; border: 1px solid rgba(244,114,182,0.5);
+border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; text-align: center;
+max-height: 92vh; overflow-y: auto;
+}
+.modal-card.gold { border-color: rgba(250, 204, 21, 0.65); }
+.drink-btn {
+display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+background: #1d2238; border: 1px solid rgba(255,255,255,0.18); border-radius: 10px;
+padding: 10px 12px; color: #f8fafc; cursor: pointer; text-align: left;
+}
+.drink-btn small { color: #94a3b8; font-size: 12px; }
+.lane-grid, .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.btn-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px; }
+​.roul-felt {
+background: radial-gradient(circle at 50% 35%, #15803d, #052e16 85%);
+border: 3px solid #ca8a04; border-radius: 14px; padding: 10px;
+display: flex; flex-direction: column; align-items: center; gap: 8px;
+}
+.roul-stage {
+position: relative; width: 166px; height: 166px; border-radius: 50%;
+border: 6px solid #eab308; box-shadow: 0 0 24px rgba(0,0,0,0.75);
+background: #0b1120; overflow: hidden;
+}
+#roul-canvas { width: 100%; height: 100%; display: block; }
+.chip-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; width: 100%; }
+.chip-pick {
+padding: 4px 7px; border-radius: 999px; border: 1px solid rgba(250,204,21,0.5);
+background: rgba(15, 23, 42, 0.9); color: #fde68a; font-size: 11px; font-weight: 700; cursor: pointer;
+}
+.chip-pick.active { background: #eab308; color: #0f172a; border-color: #fff; }
+.roul-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; width: 100%; }
+.bet-cell {
+position: relative; padding: 6px 2px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.28);
+font-size: 11px; font-weight: 700; color: #fff; cursor: pointer;
+}
+.bet-cell.red { background: #991b1b; }
+.bet-cell.blk { background: #111827; }
+.bet-cell.grn { background: #15803d; }
+.bet-cell.has-bet { outline: 2px solid #fde047; }
+.bet-badge {
+display: block; font-size: 9px; color: #fef08a; background: rgba(0,0,0,0.65);
+border-radius: 4px; margin-top: 2px; padding: 0 2px;
+}
+​.poker-felt {
+background: radial-gradient(circle at 50% 45%, #15803d, #064e3b 85%);
+border: 4px solid #78350f; border-radius: 60px; padding: 14px 12px;
+display: flex; flex-direction: column; gap: 8px;
+}
+.cards-row { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; min-height: 68px; }
+.playing-card {
+width: 48px; height: 68px; background: #f8fafc; color: #0f172a; border-radius: 7px;
+display: flex; flex-direction: column; align-items: center; justify-content: center;
+font-weight: 800; font-size: 16px; border: 1px solid #cbd5e1; cursor: pointer;
+}
+.playing-card.red { color: #dc2626; }
+.playing-card.held { outline: 3px solid #facc15; transform: translateY(-4px); }
+​.slot-reels { display: flex; justify-content: center; gap: 12px; margin: 6px 0; }
+.reel {
+width: 68px; height: 68px; background: #090d1a; border: 2px solid rgba(250,204,21,0.65);
+border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 32px;
+}
+​#toast {
+position: fixed; top: 58px; left: 50%; transform: translateX(-50%);
+background: rgba(15, 20, 36, 0.92); border: 1px solid rgba(255,255,255,0.22);
+padding: 8px 16px; border-radius: 10px; font-size: 13px; display: none; z-index: 25;
+pointer-events: none; text-align: center;
+}
+#err-box {
+position: fixed; left: 10px; right: 10px; bottom: 10px; z-index: 90;
+background: rgba(127, 29, 29, 0.95); border: 1px solid #fca5a5; color: #fff;
+padding: 10px 12px; border-radius: 10px; font-size: 12px; display: none; word-break: break-word;
+}
+​#start-overlay {
+position: fixed; inset: 0; z-index: 50;
+display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+padding-bottom: 42px;
+background:
+radial-gradient(circle at 50% 24%, rgba(244,114,182,0.22), transparent 45%),
+radial-gradient(circle at 22% 58%, rgba(56,189,248,0.18), transparent 40%),
+linear-gradient(180deg, #070912 0%, #111529 52%, #090b12 100%);
+}
+.club-facade {
+width: min(92vw, 520px); background: #131726; border: 2px solid rgba(255,255,255,0.12);
+border-radius: 18px 18px 6px 6px; padding: 24px 22px 28px;
+box-shadow: 0 0 50px rgba(0,0,0,0.85), inset 0 0 30px rgba(56,189,248,0.08);
+display: flex; flex-direction: column; align-items: center; gap: 22px;
+}
+.neon-sign {
+font-size: clamp(22px, 5vw, 32px); font-weight: 800; letter-spacing: 2px; color: #fdf2f8;
+text-shadow: 0 0 10px #f472b6, 0 0 26px #ec4899, 0 0 42px #38bdf8;
+border: 2px solid rgba(244,114,182,0.7); border-radius: 12px; padding: 10px 18px;
+background: rgba(15, 10, 28, 0.85); text-align: center;
+}
+#start-door {
+width: min(62vw, 220px); height: 210px;
+background: linear-gradient(180deg, #271a16 0%, #160f0d 100%);
+border: 3px solid #6b4c3b; border-radius: 8px 8px 0 0;
+display: flex; align-items: center; justify-content: center; cursor: pointer;
+box-shadow: 0 0 24px rgba(250, 204, 21, 0.18), inset 0 0 18px rgba(0,0,0,0.65);
+}
+#start-door span {
+font-size: 24px; font-weight: 800; letter-spacing: 4px; color: #fde68a;
+text-shadow: 0 0 12px rgba(250,204,21,0.65);
+}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
 </head>
 <body>
-  <div id="start-overlay">
-    <div class="club-facade">
-      <div class="neon-sign">🎳 боулинг клуб</div>
-      <button id="start-door" type="button"><span>СТАРТ</span></button>
-    </div>
-  </div>
-
-  <div id="hud">
-    <div class="pill accent" id="score-pill">Вы: 0 | Соперник: 0 | Фрейм 1/10 (бр. 1)</div>
-    <div class="pill gold" id="chips-pill">Фишки: 500</div>
-    <div class="pill" id="record-pill">Рекорд: 0 | Общий: 0</div>
-    <div class="pill" id="music-pill">🎵 Клубный фанк</div>
-    <div class="pill party" id="party-pill" style="display:none;">🎉 СВЕТОМУЗЫКА</div>
-    <div class="pill" id="effect-pill" style="display:none;"></div>
-    <div class="audio-ctrl">
-      <button id="mute-btn" type="button">🔊</button>
-      <input id="vol-slider" type="range" min="0" max="100" value="70" title="Громкость" />
-    </div>
-  </div>
-
-  <div id="cinema-frame">
-    <video id="cinema-video" playsinline crossorigin="anonymous"></video>
-  </div>
-
-  <div id="cinema-seek-bar">
-    <div class="seek-row">
-      <button class="seek-btn" id="cinema-play-btn" type="button">⏸</button>
-      <input id="cinema-seek-range" type="range" min="0" max="100" step="1" value="16" />
-      <span id="cinema-seek-time">00:16 / --:--</span>
-    </div>
-    <div class="seek-btns">
-      <button class="seek-btn" id="cinema-rew-btn" type="button">-10с</button>
-      <button class="seek-btn" id="cinema-fwd-btn" type="button">+10с</button>
-      <button class="seek-btn" id="cinema-seek-close" type="button">Скрыть</button>
-    </div>
-  </div>
-
-  <div id="toast"></div>
-  <div id="err-box"></div>
-
-  <div id="throw-ui">
-    <div id="throw-hint">Свайп вверх — бросок. 2× «Кручёный» + свайп — шанс закрутить страйк!</div>
-    <div class="throw-actions">
-      <button class="btn" id="spin-toggle-btn">🌀 Кручёный: 0/2</button>
-      <button class="btn" id="leave-lane-btn">Отойти от дорожки</button>
-    </div>
-  </div>
-
-  <div id="bar-modal">
-    <div class="modal-card">
-      <b style="font-size:16px;color:#fbcfe8;">Бармен</b>
-      <span style="font-size:13px;color:#cbd5e1;">«Что налить, чемпион?»</span>
-      <button class="drink-btn" id="drink-bourbon"><b>🥃 Бурбон со льдом</b><small>Теряется координация броска (25 сек)</small></button>
-      <button class="drink-btn" id="drink-espresso"><b>☕ Двойной эспрессо</b><small>Повышает точность броска (30 сек)</small></button>
-      <button class="btn" id="close-bar">Отойти</button>
-    </div>
-  </div>
-
-  <div id="end-modal">
-    <div class="modal-card">
-      <b style="font-size:18px;color:#fde68a;" id="end-title">Партия окончена</b>
-      <p style="font-size:14px;color:#e2e8f0;" id="end-score">Вы: 0 — Соперник: 0</p>
-      <p style="font-size:12px;color:#94a3b8;">Выбери другую дорожку (сложность скрыта и перемешана):</p>
-      <div class="lane-grid" id="lane-choices"></div>
-    </div>
-  </div>
-
-  <!-- РУЛЕТКА -->
-  <div id="roulette-modal">
-    <div class="modal-card gold">
-      <b style="font-size:18px;color:#fde68a;">🎡 Стол рулетки</b>
-      <div class="roul-felt">
-        <div class="roul-stage">
-          <canvas id="roul-canvas" width="166" height="166"></canvas>
-        </div>
-        <div class="chip-bar" id="roul-chip-bar"></div>
-        <div class="btn-row-3" style="width:100%;">
-          <button class="bet-cell red" id="roul-bet-red" data-slot="color:red">Красное (x2)<span class="bet-badge" id="badge-color:red"></span></button>
-          <button class="bet-cell grn" id="roul-bet-0" data-slot="num:0">0 (x36)<span class="bet-badge" id="badge-num:0"></span></button>
-          <button class="bet-cell blk" id="roul-bet-blk" data-slot="color:black">Чёрное (x2)<span class="bet-badge" id="badge-color:black"></span></button>
-        </div>
-        <div class="roul-grid" id="roul-nums-grid"></div>
-      </div>
-      <p style="font-size:13px;color:#fef08a;" id="roul-result">Нажми на слоты, чтобы поставить фишки, затем крути шарик.</p>
-      <div class="btn-row">
-        <button class="btn gold" id="roul-spin-btn">Крутить шарик</button>
-        <button class="btn" id="roul-clear-bets">Снять ставки</button>
-      </div>
-      <button class="btn" id="close-roul">Встать из-за стола</button>
-    </div>
-  </div>
-
-  <!-- АВТОМАТ -->
-  <div id="slot-modal">
-    <div class="modal-card gold">
-      <b style="font-size:18px;color:#fde68a;">🎰 Игровой автомат</b>
-      <div class="slot-reels">
-        <div class="reel" id="reel-0">🍒</div>
-        <div class="reel" id="reel-1">🍋</div>
-        <div class="reel" id="reel-2">7️⃣</div>
-      </div>
-      <div class="chip-bar" id="slot-chip-bar"></div>
-      <p style="font-size:13px;color:#fef08a;" id="slot-result">Ставка: 10 фишек</p>
-      <div class="btn-row">
-        <button class="btn gold" id="slot-spin">Крутить (-10)</button>
-        <button class="btn" id="close-slot">Закрыть</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ПОКЕР -->
-  <div id="poker-modal">
-    <div class="modal-card gold">
-      <b style="font-size:18px;color:#fde68a;">🃏 Покерный стол</b>
-      <div class="poker-felt">
-        <div style="font-size:11px;color:#bbf7d0;">Карты на столе (нажми на карту, чтобы удержать)</div>
-        <div class="cards-row" id="poker-cards"></div>
-      </div>
-      <div class="chip-bar" id="poker-chip-bar"></div>
-      <p style="font-size:13px;color:#fef08a;" id="poker-result">Ставка: 10 фишек. Собери пару, стрит, флеш или каре.</p>
-      <div class="btn-row">
-        <button class="btn gold" id="poker-deal">Раздать (-10)</button>
-        <button class="btn" id="close-poker">Встать из-за стола</button>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    const errBox = document.getElementById('err-box');
-    function showError(msg) { errBox.style.display = 'block'; errBox.textContent = 'Ошибка: ' + msg; }
-    window.addEventListener('error', e => showError(e.message || 'script error'));
-    window.addEventListener('unhandledrejection', e => showError(String(e.reason || 'promise error')));
-  </script>
-
-  <script type="importmap">
-  { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js" } }
-  </script>
-  <script type="module">
-    import * as THREE from 'three';
-
-    const LANE_LEN = 18.29, LANE_W = 1.07, APPROACH_LEN = 4.6;
-    const LANE_Z_START = -2.0, LANE_Z_END = LANE_Z_START - LANE_LEN;
-    const PIN_DECK_Z = LANE_Z_END + 0.9, BALL_R = 0.108, LANE_XS = [-5.6, -2.8, 0.0, 2.8, 5.6];
-    const HALL_W = 26;
-    const CASINO_X = 46, CASINO_Z = 2;
-    const CINEMA_X = 0, CINEMA_Z = -68, CINEMA_W = 20, CINEMA_L = 36;
-    const CINEMA_STREAM_URL = 'https://o11.anwap.be/ohls/2dpG2qsUD8rplH2PsCV9uQ/1798137776/Mstiteli_Doktor_Dum-49330_(anwap.org).m3u8';
-
-    const BALL_PALETTE = [
-      0x111318, 0xf8fafc, 0x1d3557, 0xfacc15, 0x16a34a,
-      0xec4899, 0x38bdf8, 0x7c3aed, 0xf97316, 0x991b1b
-    ];
-
-    function pickRandomBallColor() {
-      return BALL_PALETTE[Math.floor(Math.random() * BALL_PALETTE.length)];
-    }
-
-    function createBowlingBallMesh(color) {
-      const g = new THREE.Group();
-      const isDark = color === 0x111318 || color === 0x1d3557 || color === 0x991b1b;
-      const shellMat = new THREE.MeshStandardMaterial({
-        color,
-        roughness: isDark ? 0.18 : 0.14,
-        metalness: isDark ? 0.36 : 0.22
-      });
-      const shell = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 24, 18), shellMat);
-      shell.castShadow = true;
-      g.add(shell);
-
-      const holeMat = new THREE.MeshStandardMaterial({ color: 0x05070d, roughness: 0.95, metalness: 0.05 });
-      const rimMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6, metalness: 0.2 });
-      const holes = [
-        { x: 0, y: BALL_R * 0.96, z: 0.032, r: 0.017 },
-        { x: -0.025, y: BALL_R * 0.95, z: -0.022, r: 0.013 },
-        { x: 0.022, y: BALL_R * 0.95, z: -0.022, r: 0.013 }
-      ];
-      for (const h of holes) {
-        const rim = new THREE.Mesh(new THREE.CylinderGeometry(h.r * 1.18, h.r * 1.05, 0.012, 12), rimMat);
-        rim.position.set(h.x, h.y - 0.002, h.z);
-        const hole = new THREE.Mesh(new THREE.CylinderGeometry(h.r, h.r * 0.85, 0.022, 12), holeMat);
-        hole.position.set(h.x, h.y - 0.006, h.z);
-        g.add(rim, hole);
-      }
-      g.rotation.set(0.52, 0.25, -0.35);
-      return g;
-    }
-
-    let currentRoom = 'bowling';
-    let chips = Number(localStorage.getItem('bowl_chips') || 500);
-    const wonLaneBonus = new Set();
-
-    function makeWoodLaneTex() {
-      const c = document.createElement('canvas'); c.width = 256; c.height = 1024;
-      const ctx = c.getContext('2d');
-      for (let i = 0; i < 39; i++) {
-        ctx.fillStyle = i % 2 === 0 ? '#c89b63' : '#be8f56';
-        ctx.fillRect(i * (256 / 39), 0, 256 / 39 + 0.5, 1024);
-      }
-      ctx.fillStyle = '#dc2626'; ctx.fillRect(0, 998, 256, 10);
-      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; return tex;
-    }
-
-    function makeCarpetTex(base = '#18142b') {
-      const c = document.createElement('canvas'); c.width = 512; c.height = 512;
-      const ctx = c.getContext('2d'); ctx.fillStyle = base; ctx.fillRect(0, 0, 512, 512);
-      for (let i = 0; i < 420; i++) {
-        ctx.fillStyle = i % 3 === 0 ? 'rgba(236,72,153,0.22)' : i % 3 === 1 ? 'rgba(56,189,248,0.2)' : 'rgba(250,204,21,0.16)';
-        ctx.fillRect(Math.random() * 512, Math.random() * 512, 4 + Math.random() * 14, 2 + Math.random() * 6);
-      }
-      const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(8, 8);
-      tex.colorSpace = THREE.SRGBColorSpace; return tex;
-    }
-
-    function makeSignTex(text, color = '#fde68a', bg = '#12081a') {
-      const c = document.createElement('canvas'); c.width = 512; c.height = 128;
-      const ctx = c.getContext('2d'); ctx.fillStyle = bg; ctx.fillRect(0, 0, 512, 128);
-      ctx.strokeStyle = color; ctx.lineWidth = 6; ctx.strokeRect(6, 6, 500, 116);
-      ctx.fillStyle = color; ctx.font = 'bold 46px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(text, 256, 66);
-      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; return tex;
-    }
-
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x090d1c);
-    scene.fog = new THREE.FogExp2(0x090d1c, 0.011);
-
-    const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.08, 160);
-    camera.position.set(0, 1.65, 6.2);
-
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setSize(innerWidth, innerHeight);
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.14;
-    renderer.shadowMap.enabled = true;
-    document.body.appendChild(renderer.domElement);
-
-    scene.add(new THREE.AmbientLight(0x8fa3d4, 0.74));
-    const clubWarm = new THREE.PointLight(0xffb86c, 18, 26, 1.2); clubWarm.position.set(0, 4.4, 3.5); scene.add(clubWarm);
-    const neonPink = new THREE.PointLight(0xf472b6, 18, 24, 1.2); neonPink.position.set(10.2, 3.1, 3.0); scene.add(neonPink);
-    const neonBlue = new THREE.PointLight(0x38bdf8, 20, 28, 1.2); neonBlue.position.set(0, 3.8, -10.5); scene.add(neonBlue);
-
-    const snowGround = new THREE.Mesh(new THREE.BoxGeometry(92, 0.3, 60), new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.95 }));
-    snowGround.position.set(0, -0.25, 22); scene.add(snowGround);
-    for (const lx of [-20, -10, 0, 10, 20]) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 5.4, 8), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
-      pole.position.set(lx, 2.5, 16.5); scene.add(pole);
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
-      bulb.position.set(lx, 5.2, 16.5); scene.add(bulb);
-      const lampLight = new THREE.PointLight(0xffdf9e, 26, 20, 1.3); lampLight.position.set(lx, 4.8, 16.5); scene.add(lampLight);
-    }
-
-    const SNOW_COUNT = 550, snowPositions = new Float32Array(SNOW_COUNT * 3);
-    for (let i = 0; i < SNOW_COUNT; i++) {
-      snowPositions[i * 3] = (Math.random() - 0.5) * 44;
-      snowPositions[i * 3 + 1] = Math.random() * 11;
-      snowPositions[i * 3 + 2] = 10.2 + Math.random() * 16;
-    }
-    const snowGeo = new THREE.BufferGeometry();
-    snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
-    scene.add(new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: 0xf8fafc, size: 0.16, transparent: true, opacity: 0.88 })));
-
-    const carpetMat = new THREE.MeshStandardMaterial({ map: makeCarpetTex('#18142b'), roughness: 0.92 });
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x1a172c, roughness: 0.85 });
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.5 });
-    const woodLaneMat = new THREE.MeshStandardMaterial({ map: makeWoodLaneTex(), roughness: 0.22, metalness: 0.08 });
-    const gutterMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.4, metalness: 0.5 });
-
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(HALL_W, 0.2, 32.5), carpetMat); floor.position.set(0, -0.1, -6.2); floor.receiveShadow = true; scene.add(floor);
-    const ceil = new THREE.Mesh(new THREE.BoxGeometry(HALL_W, 0.2, 32.5), new THREE.MeshStandardMaterial({ color: 0x12101d, roughness: 0.9 })); ceil.position.set(0, 4.8, -6.2); scene.add(ceil);
-
-    const addWall = (w, h, d, x, y, z, m = wallMat) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); mesh.position.set(x, y, z); scene.add(mesh); return mesh;
-    };
-    addWall(HALL_W, 4.8, 0.32, 0, 2.4, -22.2);
-    addWall(0.32, 4.8, 32.5, -HALL_W / 2, 2.4, -6.2);
-
-    const clickableObjects = [];
-
-    const cinemaDoor = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.05, 2.3), new THREE.MeshStandardMaterial({ color: 0x3b1228, roughness: 0.4, metalness: 0.2 }));
-    cinemaDoor.position.set(-HALL_W / 2 + 0.14, 1.52, -6.8); cinemaDoor.userData = { interactType: 'to_cinema' };
-    scene.add(cinemaDoor); clickableObjects.push(cinemaDoor);
-    const cinemaDoorSign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.65), new THREE.MeshBasicMaterial({ map: makeSignTex('🎬 КИНОТЕАТР', '#fbcfe8', '#1a0918') }));
-    cinemaDoorSign.position.set(-HALL_W / 2 + 0.34, 3.55, -6.8); cinemaDoorSign.rotation.y = Math.PI / 2; scene.add(cinemaDoorSign);
-
-    addWall(0.32, 4.8, 32.5, HALL_W / 2, 2.4, -6.2);
-    const casinoDoor = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.0, 2.2), new THREE.MeshStandardMaterial({ color: 0x5c2d16, roughness: 0.4 }));
-    casinoDoor.position.set(HALL_W / 2 - 0.14, 1.5, -6.8); casinoDoor.userData = { interactType: 'to_casino' };
-    scene.add(casinoDoor); clickableObjects.push(casinoDoor);
-    const casinoDoorSign = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 0.65), new THREE.MeshBasicMaterial({ map: makeSignTex('🎰 КАЗИНО', '#fde68a', '#1c0e12') }));
-    casinoDoorSign.position.set(HALL_W / 2 - 0.32, 3.55, -6.8); casinoDoorSign.rotation.y = -Math.PI / 2; scene.add(casinoDoorSign);
-
-    const glassLineMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false });
-    addWall(HALL_W, 1.05, 0.32, 0, 0.525, 9.6);
-    addWall(HALL_W, 1.55, 0.32, 0, 4.025, 9.6);
-    addWall(1.7, 2.2, 0.32, -HALL_W / 2 + 0.85, 2.15, 9.6);
-    addWall(1.7, 2.2, 0.32, HALL_W / 2 - 0.85, 2.15, 9.6);
-    for (const wx of [-9.4, -5.54, 5.54, 9.4]) {
-      const pane = new THREE.Mesh(new THREE.PlaneGeometry(3.84, 2.2), glassLineMat);
-      pane.position.set(wx, 2.15, 9.6);
-      pane.renderOrder = 2;
-      scene.add(pane);
-    }
-    for (const fx of [-11.3, -7.46, -1.58, 1.58, 7.46, 11.3]) {
-      addWall(0.08, 2.2, 0.18, fx, 2.15, 9.6, frameMat);
-    }
-    addWall(22.6, 0.08, 0.18, 0, 3.25, 9.6, frameMat);
-    addWall(22.6, 0.08, 0.18, 0, 1.05, 9.6, frameMat);
-
-    const doorWoodMat = new THREE.MeshStandardMaterial({ color: 0x3b2316, roughness: 0.42, metalness: 0.15 });
-    const handleMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.25, metalness: 0.85 });
-    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(3.16, 3.16, 0.32), frameMat);
-    doorFrame.position.set(0, 1.58, 9.6); scene.add(doorFrame);
-    for (const dx of [-0.74, 0.74]) {
-      const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.48, 3.04, 0.24), doorWoodMat);
-      leaf.position.set(dx, 1.52, 9.6); leaf.userData = { interactType: 'exit_street' };
-      scene.add(leaf); clickableObjects.push(leaf);
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.2, 0.28), new THREE.MeshStandardMaterial({ color: 0x29170f, roughness: 0.5 }));
-      panel.position.set(dx, 1.15, 9.6); panel.userData = { interactType: 'exit_street' };
-      scene.add(panel); clickableObjects.push(panel);
-      const handleIn = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.12), handleMat);
-      handleIn.position.set(dx + (dx < 0 ? 0.58 : -0.58), 1.05, 9.42); scene.add(handleIn);
-      const handleOut = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.12), handleMat);
-      handleOut.position.set(dx + (dx < 0 ? 0.58 : -0.58), 1.05, 9.78); scene.add(handleOut);
-    }
-    const exitSignIn = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.56), new THREE.MeshBasicMaterial({ map: makeSignTex('ВЫХОД', '#bae6fd', '#0f172a') }));
-    exitSignIn.position.set(0, 3.45, 9.42); exitSignIn.rotation.y = Math.PI; scene.add(exitSignIn);
-    const exitSignOut = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.62), new THREE.MeshBasicMaterial({ map: makeSignTex('ВХОД', '#fde68a', '#1e1b4b') }));
-    exitSignOut.position.set(0, 3.45, 9.78); scene.add(exitSignOut);
-
-    const neonMat1 = new THREE.MeshBasicMaterial({ color: 0xf472b6 });
-    const neonMat2 = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-    for (let z = -18; z <= 6; z += 6) {
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(19, 0.08, 0.14), z % 12 === 0 ? neonMat1 : neonMat2);
-      strip.position.set(0, 4.65, z); scene.add(strip);
-    }
-
-    function createHumanMesh(shirtColor, pantsColor, skinColor, hairColor) {
-      const g = new THREE.Group();
-      const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.72 });
-      const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.78 });
-      const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.88 });
-      const hairMat = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.85 });
-      const shoeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.82 });
-
-      function makeLeg(x) {
-        const hip = new THREE.Group(); hip.position.set(x, 0.84, 0);
-        const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.072, 0.42, 10), pantsMat); thigh.position.y = -0.21; hip.add(thigh);
-        const knee = new THREE.Group(); knee.position.set(0, -0.42, 0);
-        const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.056, 0.42, 10), pantsMat); shin.position.y = -0.21;
-        const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.2), shoeMat); shoe.position.set(0, -0.42, 0.05);
-        knee.add(shin, shoe); hip.add(knee);
-        return { hip, knee };
-      }
-      const legL = makeLeg(-0.11), legR = makeLeg(0.11);
-      const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.165, 0.16, 12), pantsMat); pelvis.position.set(0, 0.88, 0);
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.17, 0.56, 12), shirtMat); torso.position.set(0, 1.22, 0);
-      const armGeo = new THREE.CylinderGeometry(0.055, 0.048, 0.52, 8);
-      const armL = new THREE.Mesh(armGeo, shirtMat); armL.position.set(-0.28, 1.18, 0); armL.rotation.z = 0.08;
-      const armR = new THREE.Mesh(armGeo, shirtMat); armR.position.set(0.28, 1.18, 0); armR.rotation.z = -0.08;
-      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.1, 10), skinMat); neck.position.set(0, 1.54, 0);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 14), skinMat); head.scale.set(0.92, 1.08, 0.96); head.position.set(0, 1.71, 0);
-      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.152, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat); hair.position.set(0, 1.73, -0.01);
-      g.add(legL.hip, legR.hip, pelvis, torso, armL, armR, neck, head, hair);
-      g.userData.parts = { legL: legL.hip, legR: legR.hip, kneeL: legL.knee, kneeR: legR.knee, armL, armR };
-      return g;
-    }
-
-    function seatHumanOnChair(human, x, y, z, rotY, yOffset = -0.34) {
-      human.position.set(x, y + yOffset, z); human.rotation.y = rotY;
-      const p = human.userData.parts;
-      p.legL.rotation.x = -Math.PI / 2; p.legR.rotation.x = -Math.PI / 2;
-      p.kneeL.rotation.x = Math.PI / 2; p.kneeR.rotation.x = Math.PI / 2;
-    }
-
-    function createChair(x, z, rotY) {
-      const ch = new THREE.Group();
-      const mat = new THREE.MeshStandardMaterial({ color: 0x3b261b, roughness: 0.6 });
-      const legMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, metalness: 0.5 });
-      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.46), mat); seat.position.y = 0.46;
-      const back = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.5, 0.06), mat); back.position.set(0, 0.72, -0.2);
-      ch.add(seat, back);
-      for (const lx of [-0.19, 0.19]) for (const lz of [-0.19, 0.19]) {
-        const l = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.02, 0.46, 6), legMat); l.position.set(lx, 0.23, lz); ch.add(l);
-      }
-      ch.position.set(x, 0, z); ch.rotation.y = rotY; scene.add(ch);
-    }
-
-    // ==================== КИНОТЕАТР ====================
-    const cinemaFloorMat = new THREE.MeshStandardMaterial({ color: 0x160d14, roughness: 0.95 });
-    const cinemaWallMat = new THREE.MeshStandardMaterial({ color: 0x14101d, roughness: 0.92 });
-    const cinemaSeatMat = new THREE.MeshStandardMaterial({ color: 0x7a1722, roughness: 0.76 });
-    const cinemaFrameMat = new THREE.MeshStandardMaterial({ color: 0x0d101a, roughness: 0.55, metalness: 0.3 });
-
-    const cFrontZ = CINEMA_Z - CINEMA_L / 2;
-    const cBackZ = CINEMA_Z + CINEMA_L / 2;
-
-    // Приглушённый свет: основной поток идёт со стороны экрана вглубь зала, спины зрителей остаются тёмными
-    const cinemaHemi = new THREE.HemisphereLight(0x6e86c4, 0x140c12, 0.22);
-    scene.add(cinemaHemi);
-
-    const screenGlow = new THREE.PointLight(0x93c5fd, 24, 46, 1.25);
-    screenGlow.position.set(CINEMA_X, 5.4, cFrontZ + 4.2);
-    scene.add(screenGlow);
-
-    const screenSpot = new THREE.SpotLight(0xdbeafe, 65, 48, Math.PI * 0.42, 0.65, 1.2);
-    screenSpot.position.set(CINEMA_X, 5.8, cFrontZ + 2.4);
-    screenSpot.target.position.set(CINEMA_X, 3.8, cBackZ - 4.0);
-    scene.add(screenSpot, screenSpot.target);
-
-    const stepLightMat = new THREE.MeshBasicMaterial({ color: 0xfde68a });
-    for (const aisleX of [-2.0, 2.0]) {
-      for (let r = 0; r < 8; r++) {
-        const stepLamp = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.14), stepLightMat);
-        stepLamp.position.set(CINEMA_X + aisleX, r * 0.68 + 0.18, cFrontZ + 10.5 + r * 2.65);
-        scene.add(stepLamp);
-      }
-    }
-
-    const slopeGeo = new THREE.PlaneGeometry(CINEMA_W, CINEMA_L);
-    const slopeFloor = new THREE.Mesh(slopeGeo, cinemaFloorMat);
-    slopeFloor.rotation.x = -Math.PI / 2 + 0.24;
-    slopeFloor.position.set(CINEMA_X, 2.55, CINEMA_Z);
-    scene.add(slopeFloor);
-
-    const cinemaCeil = new THREE.Mesh(new THREE.BoxGeometry(CINEMA_W, 0.2, CINEMA_L), cinemaWallMat);
-    cinemaCeil.position.set(CINEMA_X, 11.4, CINEMA_Z); scene.add(cinemaCeil);
-
-    addWall(CINEMA_W, 12.0, 0.4, CINEMA_X, 5.8, cFrontZ, cinemaWallMat);
-    addWall(CINEMA_W, 12.0, 0.4, CINEMA_X, 5.8, cBackZ, cinemaWallMat);
-    addWall(0.4, 12.0, CINEMA_L, CINEMA_X - CINEMA_W / 2, 5.8, CINEMA_Z, cinemaWallMat);
-    addWall(0.4, 12.0, CINEMA_L, CINEMA_X + CINEMA_W / 2, 5.8, CINEMA_Z, cinemaWallMat);
-
-    const cinemaFrame = document.getElementById('cinema-frame');
-    const cinemaVideo = document.getElementById('cinema-video');
-    const cinemaSeekBar = document.getElementById('cinema-seek-bar');
-    const cinemaSeekRange = document.getElementById('cinema-seek-range');
-    const cinemaSeekTime = document.getElementById('cinema-seek-time');
-    const cinemaPlayBtn = document.getElementById('cinema-play-btn');
-
-    const cinemaVideoTex = new THREE.VideoTexture(cinemaVideo);
-    cinemaVideoTex.colorSpace = THREE.SRGBColorSpace;
-    cinemaVideoTex.minFilter = THREE.LinearFilter;
-    cinemaVideoTex.magFilter = THREE.LinearFilter;
-
-    const SCREEN_W = 16.4, SCREEN_H = 8.2, SCREEN_Y = 5.6, SCREEN_Z = cFrontZ + 0.55;
-    const screenBorder = new THREE.Mesh(new THREE.BoxGeometry(SCREEN_W + 0.55, SCREEN_H + 0.55, 0.22), cinemaFrameMat);
-    screenBorder.position.set(CINEMA_X, SCREEN_Y, SCREEN_Z - 0.14);
-    scene.add(screenBorder);
-
-    const screenMat = new THREE.MeshBasicMaterial({ map: cinemaVideoTex, color: 0xffffff, toneMapped: false });
-    const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN_W, SCREEN_H), screenMat);
-    screenMesh.position.set(CINEMA_X, SCREEN_Y, SCREEN_Z + 0.02);
-    screenMesh.userData = { interactType: 'cinema_screen' };
-    scene.add(screenMesh); clickableObjects.push(screenMesh);
-
-    const cinemaExitDoor = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.2, 0.26), doorWoodMat);
-    cinemaExitDoor.position.set(CINEMA_X, 5.4, cBackZ - 0.35);
-    cinemaExitDoor.userData = { interactType: 'exit_cinema' };
-    scene.add(cinemaExitDoor); clickableObjects.push(cinemaExitDoor);
-    const cinemaExitSign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.65), new THREE.MeshBasicMaterial({ map: makeSignTex('🎳 В БОУЛИНГ', '#38bdf8', '#0c1222') }));
-    cinemaExitSign.position.set(CINEMA_X, 7.45, cBackZ - 0.42);
-    cinemaExitSign.rotation.y = Math.PI;
-    scene.add(cinemaExitSign);
-
-    const cinemaSeats = [];
-    const cinemaViewers = [];
-    const viewerColors = [0x38bdf8, 0xf472b6, 0xfacc15, 0x22c55e, 0xa855f7, 0xf97316, 0x64748b, 0xec4899];
-    const rowCols = [-6.8, -5.4, -4.0, -2.6, -1.2, 1.2, 2.6, 4.0, 5.4, 6.8];
-
-    for (let r = 0; r < 8; r++) {
-      const rz = cFrontZ + 10.5 + r * 2.65;
-      const tierY = r * 0.68;
-      const riser = new THREE.Mesh(new THREE.BoxGeometry(CINEMA_W - 1.2, tierY + 0.2, 2.55), cinemaFloorMat);
-      riser.position.set(CINEMA_X, (tierY + 0.2) / 2 - 0.05, rz);
-      scene.add(riser);
-
-      for (let c = 0; c < rowCols.length; c++) {
-        const sx = CINEMA_X + rowCols[c];
-        const seatGroup = new THREE.Group();
-        const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.14, 0.72), cinemaSeatMat);
-        cushion.position.set(0, tierY + 0.52, 0);
-        const backrest = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.96, 0.18), cinemaSeatMat);
-        backrest.position.set(0, tierY + 0.98, 0.30);
-        backrest.rotation.x = -0.14;
-        const hitBox = new THREE.Mesh(new THREE.BoxGeometry(0.88, 1.25, 0.9), new THREE.MeshBasicMaterial({ visible: false }));
-        hitBox.position.set(0, tierY + 0.76, 0.05);
-        hitBox.userData = { interactType: 'cinema_seat', seatIdx: cinemaSeats.length };
-        seatGroup.add(cushion, backrest, hitBox);
-        seatGroup.position.set(sx, 0, rz);
-        scene.add(seatGroup); clickableObjects.push(hitBox);
-
-        const occupied = (r === 2 && (c === 1 || c === 2 || c === 6)) ||
-                         (r === 3 && (c === 0 || c === 4 || c === 5 || c === 8)) ||
-                         (r === 4 && (c === 2 || c === 3 || c === 7)) ||
-                         (r === 5 && (c === 1 || c === 5 || c === 6));
-        const seatRecord = { x: sx, y: tierY + 0.58, z: rz - 0.04, occupied };
-        cinemaSeats.push(seatRecord);
-
-        if (occupied) {
-          const viewer = createHumanMesh(
-            viewerColors[(r * 5 + c) % viewerColors.length],
-            0x111827,
-            0xe8b990,
-            0x1c1917
-          );
-          // Спина закрыта спинкой кресла, голова возвышается над спинкой
-          seatHumanOnChair(viewer, sx, tierY + 0.66, rz + 0.06, Math.PI, -0.84);
-          scene.add(viewer);
-          cinemaViewers.push({ mesh: viewer, phase: r * 1.1 + c * 0.7 });
-        }
-      }
-    }
-
-    let hlsInstance = null;
-    let cinemaSeated = false;
-    let musicPausedByCinema = false;
-
-    function fmtTime(sec) {
-      if (!Number.isFinite(sec) || sec < 0) return '--:--';
-      const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
-      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-    }
-
-    function syncCinemaSeekUi() {
-      const dur = Number.isFinite(cinemaVideo.duration) && cinemaVideo.duration > 0 ? cinemaVideo.duration : 0;
-      const cur = cinemaVideo.currentTime || 0;
-      cinemaSeekRange.max = dur > 0 ? String(Math.floor(dur)) : '100';
-      if (!cinemaSeekRange.dataset.dragging) {
-        cinemaSeekRange.value = String(Math.min(Number(cinemaSeekRange.max), Math.floor(cur)));
-      }
-      cinemaSeekTime.textContent = `${fmtTime(cur)} / ${dur > 0 ? fmtTime(dur) : '--:--'}`;
-      cinemaPlayBtn.textContent = cinemaVideo.paused ? '▶' : '⏸';
-    }
-
-    cinemaSeekRange.addEventListener('pointerdown', () => { cinemaSeekRange.dataset.dragging = '1'; });
-    cinemaSeekRange.addEventListener('input', () => {
-      const target = Number(cinemaSeekRange.value);
-      try { cinemaVideo.currentTime = target; } catch {}
-      syncCinemaSeekUi();
-    });
-    const endSeekDrag = () => { delete cinemaSeekRange.dataset.dragging; syncCinemaSeekUi(); };
-    cinemaSeekRange.addEventListener('pointerup', endSeekDrag);
-    cinemaSeekRange.addEventListener('change', endSeekDrag);
-
-    cinemaPlayBtn.onclick = () => {
-      if (cinemaVideo.paused) cinemaVideo.play().catch(() => {});
-      else cinemaVideo.pause();
-      syncCinemaSeekUi();
-    };
-    cinemaRewBtn = document.getElementById('cinema-rew-btn');
-    cinemaFwdBtn = document.getElementById('cinema-fwd-btn');
-    cinemaRewBtn.onclick = () => { try { cinemaVideo.currentTime = Math.max(0, (cinemaVideo.currentTime || 0) - 10); } catch {} syncCinemaSeekUi(); };
-    cinemaFwdBtn.onclick = () => { try { cinemaVideo.currentTime = (cinemaVideo.currentTime || 0) + 10; } catch {} syncCinemaSeekUi(); };
-    document.getElementById('cinema-seek-close').onclick = () => { cinemaSeekBar.style.display = 'none'; };
-
-    cinemaVideo.addEventListener('timeupdate', syncCinemaSeekUi);
-    cinemaVideo.addEventListener('loadedmetadata', syncCinemaSeekUi);
-
-    function seekAndPlayFrom16s() {
-      try { cinemaVideo.currentTime = 16; } catch {}
-      cinemaVideo.play().catch(() => {});
-      syncCinemaSeekUi();
-    }
-
-    function startCinemaStreamFrom16s() {
-      cinemaVideo.muted = false;
-      cinemaVideo.volume = Math.max(0, Math.min(1, masterVol));
-      if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
-      if (window.Hls && window.Hls.isSupported()) {
-        hlsInstance = new window.Hls({ enableWorker: true });
-        hlsInstance.loadSource(CINEMA_STREAM_URL);
-        hlsInstance.attachMedia(cinemaVideo);
-        hlsInstance.on(window.Hls.Events.MANIFEST_PARSED, seekAndPlayFrom16s);
-      } else {
-        cinemaVideo.src = CINEMA_STREAM_URL;
-        cinemaVideo.addEventListener('loadedmetadata', seekAndPlayFrom16s, { once: true });
-      }
-    }
-
-    function stopCinemaStream() {
-      cinemaSeekBar.style.display = 'none';
-      if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
-      try { cinemaVideo.pause(); cinemaVideo.removeAttribute('src'); cinemaVideo.load(); } catch {}
-    }
-
-    function enterCinemaRoom() {
-      currentRoom = 'cinema';
-      inLaneMode = false;
-      throwUI.style.display = 'none';
-      document.getElementById('hud').style.display = 'none';
-      document.getElementById('toast').style.display = 'none';
-      cinemaSeated = false;
-
-      if (!muted) {
-        musicPausedByCinema = true;
-        muted = true;
-        muteBtn.textContent = '🔇';
-        muteBtn.classList.add('muted');
-      }
-      if ('speechSynthesis' in window) try { window.speechSynthesis.cancel(); } catch {}
-
-      camera.position.set(CINEMA_X, 6.2, cBackZ - 3.6);
-      yaw = 0; pitch = 0.06;
-      startCinemaStreamFrom16s();
-    }
-
-    function exitCinemaRoom() {
-      stopCinemaStream();
-      cinemaSeated = false;
-      document.getElementById('hud').style.display = 'flex';
-
-      if (musicPausedByCinema) {
-        musicPausedByCinema = false;
-        muted = masterVol === 0;
-        muteBtn.textContent = muted ? '🔇' : '🔊';
-        muteBtn.classList.toggle('muted', muted);
-      }
-
-      currentRoom = 'bowling';
-      camera.position.set(-HALL_W / 2 + 2.0, 1.65, -6.8);
-      yaw = -Math.PI / 2; pitch = 0;
-      updateHud();
-      speakLine('Вы вернулись в боулинг.');
-    }
-
-    function standUpFromCinemaSeat() {
-      if (!cinemaSeated) return;
-      cinemaSeated = false;
-      camera.position.set(CINEMA_X, 6.2, cBackZ - 4.2);
-      yaw = 0; pitch = 0.06;
-    }
-
-    function computeBowlingGame(rolls) {
-      const frames = [];
-      let idx = 0, runningTotal = 0;
-      for (let f = 0; f < 10; f++) {
-        if (idx >= rolls.length) { frames.push({ r1: '', r2: '', r3: '', score: null }); continue; }
-        const r1 = rolls[idx];
-        if (f < 9) {
-          if (r1 === 10) {
-            const hasBonus = idx + 2 < rolls.length;
-            const sc = hasBonus ? (runningTotal + 10 + rolls[idx + 1] + rolls[idx + 2]) : null;
-            if (sc !== null) runningTotal = sc;
-            frames.push({ r1: '', r2: 'X', r3: '', score: sc });
-            idx += 1;
-          } else {
-            const hasR2 = idx + 1 < rolls.length;
-            const r2 = hasR2 ? rolls[idx + 1] : null;
-            const isSpare = hasR2 && (r1 + r2 === 10);
-            let sc = null;
-            if (isSpare) { if (idx + 2 < rolls.length) { sc = runningTotal + 10 + rolls[idx + 2]; runningTotal = sc; } }
-            else if (hasR2) { sc = runningTotal + r1 + r2; runningTotal = sc; }
-            frames.push({
-              r1: r1 === 0 ? '-' : String(r1),
-              r2: !hasR2 ? '' : (isSpare ? '/' : (r2 === 0 ? '-' : String(r2))),
-              r3: '', score: sc
-            });
-            idx += hasR2 ? 2 : 1;
-          }
-        } else {
-          const r2 = idx + 1 < rolls.length ? rolls[idx + 1] : null;
-          const r3 = idx + 2 < rolls.length ? rolls[idx + 2] : null;
-          const s1 = r1 === 10 ? 'X' : (r1 === 0 ? '-' : String(r1));
-          let s2 = '', s3 = '', sc = null;
-          if (r2 !== null) {
-            if (r1 === 10) s2 = r2 === 10 ? 'X' : (r2 === 0 ? '-' : String(r2));
-            else s2 = (r1 + r2 === 10) ? '/' : (r2 === 0 ? '-' : String(r2));
-          }
-          if (r3 !== null) {
-            if (r2 !== null && (r1 === 10 && r2 < 10 && r2 + r3 === 10)) s3 = '/';
-            else s3 = r3 === 10 ? 'X' : (r3 === 0 ? '-' : String(r3));
-          }
-          const needsThird = (r1 === 10) || (r2 !== null && r1 + r2 === 10);
-          if (needsThird && r2 !== null && r3 !== null) { sc = runningTotal + r1 + r2 + r3; runningTotal = sc; }
-          else if (!needsThird && r2 !== null) { sc = runningTotal + r1 + r2; runningTotal = sc; }
-          frames.push({ r1: s1, r2: s2, r3: s3, score: sc });
-          idx = rolls.length;
-        }
-      }
-      return { frames, total: runningTotal };
-    }
-
-    const lanes = [];
-    let currentLaneIdx = 2;
-    const DIFFICULTIES = [
-      { minPts: 2, maxPts: 5, strikeChance: 0.05 },
-      { minPts: 4, maxPts: 7, strikeChance: 0.15 },
-      { minPts: 6, maxPts: 9, strikeChance: 0.30 },
-      { minPts: 7, maxPts: 9, strikeChance: 0.42 },
-      { minPts: 8, maxPts: 10, strikeChance: 0.55 }
-    ];
-    let laneDifficulties = DIFFICULTIES.slice().sort(() => Math.random() - 0.5);
-
-    function createPinMesh() {
-      const g = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.056, 0.34, 12), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 })); body.position.y = 0.17;
-      const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.039, 0.041, 0.045, 12), new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.3 })); stripe.position.y = 0.26;
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 })); head.position.y = 0.36;
-      g.add(body, stripe, head); return g;
-    }
-
-    function createScoreboardCanvas() {
-      const c = document.createElement('canvas'); c.width = 640; c.height = 192;
-      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-      return { canvas: c, ctx: c.getContext('2d'), tex };
-    }
-
-    function drawScoreboard(sb, title, rolls, frameNum, ballInFrame) {
-      const { ctx } = sb;
-      const calc = computeBowlingGame(rolls);
-      ctx.fillStyle = '#090d1a'; ctx.fillRect(0, 0, 640, 192);
-      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 4; ctx.strokeRect(4, 4, 632, 184);
-      ctx.fillStyle = '#f472b6'; ctx.font = 'bold 26px sans-serif'; ctx.fillText(title, 18, 36);
-      ctx.fillStyle = '#fde68a'; ctx.font = 'bold 26px monospace'; ctx.fillText(`TOTAL: ${calc.total}`, 445, 36);
-      ctx.fillStyle = '#94a3b8'; ctx.font = '15px sans-serif';
-      ctx.fillText(`FRAME ${frameNum}/10  •  BALL ${ballInFrame}`, 18, 62);
-
-      const startX = 14, boxW = 58, tenthW = 80;
-      for (let i = 0; i < 10; i++) {
-        const bx = startX + i * boxW, w = i === 9 ? tenthW : boxW - 2, fr = calc.frames[i];
-        ctx.strokeStyle = i === frameNum - 1 ? '#fde68a' : '#334155';
-        ctx.lineWidth = i === frameNum - 1 ? 2.5 : 1.5;
-        ctx.strokeRect(bx, 76, w, 96);
-        ctx.fillStyle = '#94a3b8'; ctx.font = '11px sans-serif'; ctx.fillText(String(i + 1), bx + 5, 91);
-        ctx.font = 'bold 17px monospace'; ctx.fillStyle = '#e2e8f0';
-        if (i < 9) {
-          ctx.strokeRect(bx + w - 24, 76, 24, 28);
-          ctx.fillText(fr.r1, bx + w - 46, 97);
-          ctx.fillStyle = fr.r2 === 'X' ? '#facc15' : (fr.r2 === '/' ? '#38bdf8' : '#e2e8f0');
-          ctx.fillText(fr.r2, bx + w - 18, 97);
-        } else {
-          ctx.strokeRect(bx + w - 52, 76, 26, 28); ctx.strokeRect(bx + w - 26, 76, 26, 28);
-          ctx.fillStyle = fr.r1 === 'X' ? '#facc15' : '#e2e8f0'; ctx.fillText(fr.r1, bx + 8, 97);
-          ctx.fillStyle = (fr.r2 === 'X' || fr.r2 === '/') ? '#38bdf8' : '#e2e8f0'; ctx.fillText(fr.r2, bx + w - 46, 97);
-          ctx.fillStyle = (fr.r3 === 'X' || fr.r3 === '/') ? '#facc15' : '#e2e8f0'; ctx.fillText(fr.r3, bx + w - 20, 97);
-        }
-        ctx.fillStyle = '#ffffff'; ctx.font = 'bold 22px monospace';
-        ctx.fillText(fr.score !== null ? String(fr.score) : '', bx + 8, 152);
-      }
-      sb.tex.needsUpdate = true;
-    }
-
-    function buildPinPositions(laneX) {
-      const arr = [];
-      for (let r = 0; r < 4; r++) for (let c = 0; c <= r; c++) arr.push({ x: laneX + (c - r / 2) * 0.305, z: PIN_DECK_Z - r * 0.27 });
-      return arr;
-    }
-
-    for (let i = 0; i < LANE_XS.length; i++) {
-      const lx = LANE_XS[i];
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(LANE_W, 0.08, LANE_LEN), woodLaneMat); deck.position.set(lx, 0.04, (LANE_Z_START + LANE_Z_END) / 2); deck.receiveShadow = true; scene.add(deck);
-      const approach = new THREE.Mesh(new THREE.BoxGeometry(LANE_W + 0.5, 0.08, APPROACH_LEN), new THREE.MeshStandardMaterial({ color: 0x9f7443, roughness: 0.4 })); approach.position.set(lx, 0.04, LANE_Z_START + APPROACH_LEN / 2); scene.add(approach);
-      for (const side of [-1, 1]) {
-        const g = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, LANE_LEN), gutterMat); g.position.set(lx + side * (LANE_W / 2 + 0.14), 0.015, (LANE_Z_START + LANE_Z_END) / 2); scene.add(g);
-      }
-      const mask = new THREE.Mesh(new THREE.BoxGeometry(LANE_W + 0.6, 1.35, 0.5), new THREE.MeshStandardMaterial({ color: 0x1e2236, roughness: 0.4, metalness: 0.4 })); mask.position.set(lx, 2.05, LANE_Z_END + 0.2); scene.add(mask);
-      const pinSpot = new THREE.PointLight(0xffffff, 7.5, 6, 1.2); pinSpot.position.set(lx, 1.5, PIN_DECK_Z + 0.6); scene.add(pinSpot);
-
-      const rack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.62, 1.35), new THREE.MeshStandardMaterial({ color: 0x26293d, roughness: 0.4, metalness: 0.5 })); rack.position.set(lx + 0.85, 0.31, LANE_Z_START + 1.1); scene.add(rack);
-      const rackBalls = [];
-      for (let b = 0; b < 3; b++) {
-        const ballColor = pickRandomBallColor();
-        const bm = createBowlingBallMesh(ballColor);
-        const home = new THREE.Vector3(lx + 0.85, 0.72, LANE_Z_START + 0.65 + b * 0.42);
-        bm.position.copy(home); bm.userData = { interactType: 'ball', laneIdx: i, home, color: ballColor };
-        scene.add(bm); rackBalls.push(bm); clickableObjects.push(bm);
-      }
-      const sb = createScoreboardCanvas();
-      const sbMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.45, 0.84), new THREE.MeshBasicMaterial({ map: sb.tex })); sbMesh.position.set(lx, 3.05, LANE_Z_START - 2.6); scene.add(sbMesh);
-      drawScoreboard(sb, `LANE ${i + 1}`, [], 1, 1);
-
-      const pins = buildPinPositions(lx).map(p => {
-        const m = createPinMesh(); m.position.set(p.x, 0.08, p.z); m.userData = { homeX: p.x, homeZ: p.z, down: false, vx: 0, vz: 0, vr: 0 }; scene.add(m); return m;
-      });
-      const rivalMesh = createHumanMesh([0xef4444, 0x22c55e, 0xa855f7, 0xf97316, 0x06b6d4][i], 0x1f2937, 0xe8b990, 0x291d16);
-      rivalMesh.position.set(lx - 0.82, 0, LANE_Z_START + 2.0); rivalMesh.rotation.y = Math.PI; scene.add(rivalMesh);
-      lanes.push({
-        x: lx, pins, rackBalls, sb, rivalMesh,
-        playerRolls: [], playerTotal: 0, rivalTotal: 0, frame: 1, ballInFrame: 1, firstRollPts: 0, gameOver: false
-      });
-    }
-
-    const barCounter = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.08, 6.8), new THREE.MeshStandardMaterial({ color: 0x3b2316, roughness: 0.4 })); barCounter.position.set(10.1, 0.54, 2.8); scene.add(barCounter);
-    const barTop = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 7.0), new THREE.MeshStandardMaterial({ color: 0x1f120b, roughness: 0.25, metalness: 0.2 })); barTop.position.set(10.1, 1.12, 2.8); scene.add(barTop);
-    const bartender = createHumanMesh(0x111827, 0x0f172a, 0xf1c27d, 0x1c1917); bartender.position.set(11.2, 0, 2.8); bartender.rotation.y = -Math.PI / 2; bartender.userData.interactType = 'bartender'; scene.add(bartender); clickableObjects.push(bartender);
-
-    const seatedDrinkers = [];
-    const tableMat = new THREE.MeshStandardMaterial({ color: 0x2b1d16, roughness: 0.45 });
-    const glassDrinkMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.2, transparent: true, opacity: 0.85 });
-    [[-9.4, 7.6], [-5.5, 7.6], [5.5, 7.6], [9.4, 7.6]].forEach(([tx, tz], idx) => {
-      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.08, 16), tableMat); top.position.set(tx, 0.78, tz); scene.add(top);
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 0.76, 10), new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5 })); leg.position.set(tx, 0.38, tz); scene.add(leg);
-      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.14, 10), glassDrinkMat); cup.position.set(tx + 0.18, 0.89, tz - 0.12); scene.add(cup);
-      createChair(tx - 0.74, tz, Math.PI / 2);
-      const guest = createHumanMesh([0x38bdf8, 0xf472b6, 0x22c55e, 0xfacc15][idx], 0x1e293b, 0xedc49b, 0x291d16);
-      seatHumanOnChair(guest, tx - 0.74, 0, tz, Math.PI / 2); scene.add(guest);
-      seatedDrinkers.push({ guest, baseRotY: Math.PI / 2, phase: idx * 1.7, drinks: idx % 2 === 0 });
-    });
-
-    const npcWalkers = [];
-    for (let i = 0; i < 4; i++) {
-      const npc = createHumanMesh([0x3b82f6, 0xa855f7, 0x10b981, 0xf59e0b][i], 0x1e293b, 0xedc49b, 0x3b2f2f);
-      npc.position.set(-8 + i * 5.0, 0, 3.2 + (i % 2) * 1.1);
-      npc.userData = { ...npc.userData, minX: -10.5, maxX: 8.5, dir: i % 2 === 0 ? 1 : -1, speed: 0.95 + (i % 2) * 0.25, phase: i * 1.3 };
-      scene.add(npc); npcWalkers.push(npc);
-    }
-
-    const casinoFloor = new THREE.Mesh(new THREE.BoxGeometry(20, 0.2, 20), new THREE.MeshStandardMaterial({ map: makeCarpetTex('#240d18'), roughness: 0.9 })); casinoFloor.position.set(CASINO_X, -0.1, CASINO_Z); scene.add(casinoFloor);
-    const casinoCeil = new THREE.Mesh(new THREE.BoxGeometry(20, 0.2, 20), new THREE.MeshStandardMaterial({ color: 0x120a14, roughness: 0.9 })); casinoCeil.position.set(CASINO_X, 4.8, CASINO_Z); scene.add(casinoCeil);
-    addWall(20, 4.8, 0.32, CASINO_X, 2.4, CASINO_Z - 10); addWall(20, 4.8, 0.32, CASINO_X, 2.4, CASINO_Z + 10);
-    addWall(0.32, 4.8, 20, CASINO_X - 10, 2.4, CASINO_Z); addWall(0.32, 4.8, 20, CASINO_X + 10, 2.4, CASINO_Z);
-    const cLight1 = new THREE.PointLight(0xfacc15, 22, 22, 1.2); cLight1.position.set(CASINO_X, 4.2, CASINO_Z); scene.add(cLight1);
-
-    const casinoBar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.05, 5.2), new THREE.MeshStandardMaterial({ color: 0x3b2316, roughness: 0.4 })); casinoBar.position.set(CASINO_X + 7.4, 0.52, CASINO_Z); scene.add(casinoBar);
-    const casinoBartender = createHumanMesh(0x111827, 0x0f172a, 0xf1c27d, 0x1c1917); casinoBartender.position.set(CASINO_X + 8.3, 0, CASINO_Z); casinoBartender.rotation.y = -Math.PI / 2; casinoBartender.userData.interactType = 'bartender'; scene.add(casinoBartender); clickableObjects.push(casinoBartender);
-
-    const doorToBowling = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.04, 2.2), new THREE.MeshStandardMaterial({ color: 0x3b2419, roughness: 0.45 }));
-    doorToBowling.position.set(CASINO_X - 9.85, 1.52, CASINO_Z); doorToBowling.userData = { interactType: 'to_bowling' }; scene.add(doorToBowling); clickableObjects.push(doorToBowling);
-    const signToBowling = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 0.6), new THREE.MeshBasicMaterial({ map: makeSignTex('🎳 БОУЛИНГ', '#38bdf8', '#0c1222') }));
-    signToBowling.position.set(CASINO_X - 9.68, 3.45, CASINO_Z); signToBowling.rotation.y = Math.PI / 2; scene.add(signToBowling);
-
-    const roulTable = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.9, 1.8), new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.6 })); roulTable.position.set(CASINO_X - 3.6, 0.45, CASINO_Z - 2.2); roulTable.userData = { interactType: 'roulette' }; scene.add(roulTable); clickableObjects.push(roulTable);
-    const roulWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.72, 0.18, 20), new THREE.MeshStandardMaterial({ color: 0x991b1b, metalness: 0.35 })); roulWheel.position.set(CASINO_X - 4.3, 0.98, CASINO_Z - 2.2); roulWheel.userData = { interactType: 'roulette' }; scene.add(roulWheel); clickableObjects.push(roulWheel);
-    const roulSign = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.55), new THREE.MeshBasicMaterial({ map: makeSignTex('РУЛЕТКА', '#fde68a', '#180c0f') })); roulSign.position.set(CASINO_X - 3.6, 2.35, CASINO_Z - 2.2); scene.add(roulSign);
-
-    const pokerTable = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.45, 0.88, 18), new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.6 })); pokerTable.position.set(CASINO_X + 2.6, 0.44, CASINO_Z - 2.0); pokerTable.userData = { interactType: 'poker' }; scene.add(pokerTable); clickableObjects.push(pokerTable);
-    const pokerSign = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.55), new THREE.MeshBasicMaterial({ map: makeSignTex('ПОКЕР', '#fde68a', '#180c0f') })); pokerSign.position.set(CASINO_X + 2.6, 2.35, CASINO_Z - 2.0); scene.add(pokerSign);
-
-    [[CASINO_X + 2.6 - 1.9, CASINO_Z - 2.0, Math.PI / 2, 0xf472b6], [CASINO_X + 2.6 + 1.9, CASINO_Z - 2.0, -Math.PI / 2, 0x38bdf8], [CASINO_X - 3.6, CASINO_Z - 0.8, Math.PI, 0xfacc15]].forEach(([sx, sz, ry, col], idx) => {
-      createChair(sx, sz, ry); const h = createHumanMesh(col, 0x1e293b, 0xedc49b, 0x291d16); seatHumanOnChair(h, sx, 0, sz, ry); scene.add(h);
-      seatedDrinkers.push({ guest: h, baseRotY: ry, phase: idx * 2.1, drinks: true });
-    });
-
-    for (let i = 0; i < 3; i++) {
-      const mx = CASINO_X - 2.6 + i * 2.6, mz = CASINO_Z - 8.2;
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.95, 0.9), new THREE.MeshStandardMaterial({ color: 0x312e81, roughness: 0.35, metalness: 0.4 })); cab.position.set(mx, 0.98, mz); cab.userData = { interactType: 'slot' }; scene.add(cab); clickableObjects.push(cab);
-      const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 0.56), new THREE.MeshBasicMaterial({ map: makeSignTex('7️⃣7️⃣7️⃣', '#fde68a', '#1e1b4b') })); screen.position.set(mx, 1.35, mz + 0.46); screen.userData = { interactType: 'slot' }; scene.add(screen); clickableObjects.push(screen);
-    }
-
-    const casinoWalkers = [];
-    for (let i = 0; i < 3; i++) {
-      const npc = createHumanMesh([0xec4899, 0x22c55e, 0xf59e0b][i], 0x111827, 0xedc49b, 0x1c1917);
-      npc.position.set(CASINO_X - 5 + i * 4.5, 0, CASINO_Z + 3.2 + (i % 2) * 1.4);
-      npc.userData = { ...npc.userData, minX: CASINO_X - 7.5, maxX: CASINO_X + 7.5, dir: i % 2 === 0 ? 1 : -1, speed: 1.0, phase: i * 1.9 };
-      scene.add(npc); casinoWalkers.push(npc);
-    }
-
-    let audioCtx = null, musicTrackIdx = 0, musicInterval = null, muted = false, masterVol = 0.7;
-    let partyTimer = 0, nextPartyThreshold = 500;
-    let bestScore = Number(localStorage.getItem('bowl_best_score') || 0);
-    let totalAllTime = Number(localStorage.getItem('bowl_total_score') || 0);
-    while (totalAllTime >= nextPartyThreshold) nextPartyThreshold += 500;
-    const TRACK_NAMES = ['Клубный фанк', 'Неоновый чилл', 'Диско-ритм'];
-    const muteBtn = document.getElementById('mute-btn'), volSlider = document.getElementById('vol-slider');
-
-    muteBtn.onclick = () => { muted = !muted; muteBtn.textContent = muted ? '🔇' : '🔊'; muteBtn.classList.toggle('muted', muted); if (muted && 'speechSynthesis' in window) try { window.speechSynthesis.cancel(); } catch {} };
-    volSlider.oninput = () => {
-      masterVol = Number(volSlider.value) / 100;
-      cinemaVideo.volume = masterVol;
-      if (currentRoom === 'cinema') return;
-      if (masterVol === 0) { muted = true; muteBtn.textContent = '🔇'; muteBtn.classList.add('muted'); } else if (muted) { muted = false; muteBtn.textContent = '🔊'; muteBtn.classList.remove('muted'); }
-    };
-
-    function initAudio() {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-      if (!musicInterval) {
-        const normalPatterns = [[110, 130.8, 146.8, 164.8], [98, 123.5, 146.8, 196], [130.8, 164.8, 196, 220]];
-        const partyPatterns = [261.6, 329.6, 392.0, 523.2, 440.0, 392.0, 329.6, 392.0];
-        let step = 0;
-        musicInterval = setInterval(() => {
-          if (currentRoom === 'cinema' || muted || masterVol <= 0.01 || !audioCtx || audioCtx.state !== 'running') return;
-          const now = audioCtx.currentTime, isParty = partyTimer > 0;
-          const freq = isParty ? partyPatterns[step % partyPatterns.length] : normalPatterns[musicTrackIdx][step % 4];
-          const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-          o.type = isParty ? 'sawtooth' : 'triangle'; o.frequency.value = freq;
-          const peak = (isParty ? 0.085 : 0.07) * masterVol;
-          g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(peak, now + 0.02); g.gain.exponentialRampToValueAtTime(0.001, now + (isParty ? 0.22 : 0.36));
-          o.connect(g).connect(audioCtx.destination); o.start(now); o.stop(now + 0.38);
-          step++;
-          if (!isParty && step % 32 === 0) { musicTrackIdx = (musicTrackIdx + 1) % normalPatterns.length; document.getElementById('music-pill').textContent = `🎵 ${TRACK_NAMES[musicTrackIdx]}`; }
-        }, 320);
-      }
-    }
-
-    function playRollSound() {
-      if (currentRoom === 'cinema' || muted || !audioCtx) return;
-      const now = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain();
-      o.type = 'sine'; o.frequency.setValueAtTime(58, now); o.frequency.linearRampToValueAtTime(42, now + 1.2);
-      g.gain.setValueAtTime(0.075 * masterVol, now); g.gain.exponentialRampToValueAtTime(0.001, now + 1.3);
-      o.connect(g).connect(audioCtx.destination); o.start(now); o.stop(now + 1.35);
-    }
-
-    function playBallTick() {
-      if (currentRoom === 'cinema' || muted || !audioCtx) return;
-      const now = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain();
-      o.type = 'triangle'; o.frequency.setValueAtTime(980, now); o.frequency.exponentialRampToValueAtTime(420, now + 0.025);
-      g.gain.setValueAtTime(0.06 * masterVol, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
-      o.connect(g).connect(audioCtx.destination); o.start(now); o.stop(now + 0.035);
-    }
-
-    function playPinStrikeSound(count) {
-      if (currentRoom === 'cinema' || muted || !audioCtx) return;
-      const now = audioCtx.currentTime;
-      for (let i = 0; i < Math.min(8, Math.max(2, count)); i++) {
-        const t = now + i * 0.035, o = audioCtx.createOscillator(), g = audioCtx.createGain();
-        o.type = 'square'; o.frequency.setValueAtTime(260 + Math.random() * 520, t); o.frequency.exponentialRampToValueAtTime(85, t + 0.08);
-        g.gain.setValueAtTime(0.095 * masterVol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
-        o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 0.1);
-      }
-    }
-
-    let toastTimer = null;
-    function showToast(text) {
-      if (currentRoom === 'cinema') return;
-      const el = document.getElementById('toast'); el.textContent = text; el.style.display = 'block'; clearTimeout(toastTimer); toastTimer = setTimeout(() => el.style.display = 'none', 2800);
-    }
-    function speakLine(text) {
-      showToast(text);
-      if (currentRoom === 'cinema' || muted || masterVol <= 0.01) return;
-      if ('speechSynthesis' in window) try { const u = new SpeechSynthesisUtterance(text); u.lang = 'ru-RU'; u.volume = Math.min(1, 0.35 * masterVol); window.speechSynthesis.cancel(); window.speechSynthesis.speak(u); } catch {}
-    }
-
-    const chipsPill = document.getElementById('chips-pill');
-    function updateChips(delta) { chips = Math.max(0, chips + delta); localStorage.setItem('bowl_chips', String(chips)); chipsPill.textContent = `Фишки: ${chips}`; }
-
-    const roulModal = document.getElementById('roulette-modal'), slotModal = document.getElementById('slot-modal'), pokerModal = document.getElementById('poker-modal');
-    function anyModalOpen() { return barModal.style.display === 'flex' || endModal.style.display === 'flex' || roulModal.style.display === 'flex' || slotModal.style.display === 'flex' || pokerModal.style.display === 'flex'; }
-
-    const CHIP_DENOMS = [5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
-    const BET_DENOMS_10_100 = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
-    let selectedChip = 5, roulBets = new Map(), roulSpinning = false, ballAngle = 0, ballRadius = 72;
-
-    const roulChipBar = document.getElementById('roul-chip-bar');
-    CHIP_DENOMS.forEach(val => {
-      const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'chip-pick' + (val === selectedChip ? ' active' : '');
-      btn.textContent = String(val);
-      btn.onclick = () => { selectedChip = val; roulChipBar.querySelectorAll('.chip-pick').forEach(b => b.classList.remove('active')); btn.classList.add('active'); };
-      roulChipBar.appendChild(btn);
-    });
-
-    function refreshBetBadges() {
-      document.querySelectorAll('#roulette-modal .bet-cell').forEach(el => {
-        const amt = roulBets.get(el.dataset.slot) || 0;
-        const badge = el.querySelector('.bet-badge');
-        if (badge) badge.textContent = amt > 0 ? String(amt) : '';
-        el.classList.toggle('has-bet', amt > 0);
-      });
-      const totalBet = Array.from(roulBets.values()).reduce((a, b) => a + b, 0);
-      document.getElementById('roul-spin-btn').textContent = totalBet > 0 ? `Крутить шарик (ставка ${totalBet})` : 'Крутить шарик';
-    }
-
-    function placeRoulBet(slotKey) {
-      if (roulSpinning) return;
-      if (chips < selectedChip) { document.getElementById('roul-result').textContent = `Не хватает фишек для ставки ${selectedChip}.`; return; }
-      updateChips(-selectedChip); roulBets.set(slotKey, (roulBets.get(slotKey) || 0) + selectedChip); refreshBetBadges();
-    }
-
-    document.getElementById('roul-clear-bets').onclick = () => {
-      if (roulSpinning) return;
-      const refund = Array.from(roulBets.values()).reduce((a, b) => a + b, 0);
-      if (refund > 0) updateChips(refund);
-      roulBets.clear(); refreshBetBadges(); document.getElementById('roul-result').textContent = 'Ставки сняты.';
-    };
-
-    const WHEEL_ORDER = [0,32,15,19,4,21,2,25,17,34,6,27,13,36,11,30,8,23,10,5,24,16,33,1,20,14,31,9,22,18,29,7,28,12,35,3,26];
-    const RED_NUMS = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
-
-    const roulCanvas = document.getElementById('roul-canvas'), roulCtx = roulCanvas.getContext('2d');
-    function drawRouletteWheel() {
-      const cx = 83, cy = 83, r = 79, step = (Math.PI * 2) / WHEEL_ORDER.length;
-      roulCtx.clearRect(0, 0, 166, 166);
-      for (let i = 0; i < WHEEL_ORDER.length; i++) {
-        const n = WHEEL_ORDER[i], a0 = i * step - Math.PI / 2, a1 = a0 + step;
-        roulCtx.beginPath(); roulCtx.moveTo(cx, cy); roulCtx.arc(cx, cy, r, a0, a1); roulCtx.closePath();
-        roulCtx.fillStyle = n === 0 ? '#16a34a' : (RED_NUMS.has(n) ? '#dc2626' : '#111827');
-        roulCtx.fill(); roulCtx.strokeStyle = '#fde047'; roulCtx.lineWidth = 1.6; roulCtx.stroke();
-        roulCtx.save(); roulCtx.translate(cx, cy); roulCtx.rotate(a0 + step / 2);
-        roulCtx.fillStyle = '#f8fafc'; roulCtx.font = 'bold 8.5px sans-serif'; roulCtx.textAlign = 'right'; roulCtx.fillText(String(n), r - 7, 3);
-        roulCtx.restore();
-      }
-      roulCtx.beginPath(); roulCtx.arc(cx, cy, 40, 0, Math.PI * 2);
-      roulCtx.fillStyle = '#1f2937'; roulCtx.fill(); roulCtx.strokeStyle = '#eab308'; roulCtx.lineWidth = 3; roulCtx.stroke();
-      const bx = cx + Math.cos(ballAngle) * ballRadius, by = cy + Math.sin(ballAngle) * ballRadius;
-      roulCtx.beginPath(); roulCtx.arc(bx, by, 6, 0, Math.PI * 2);
-      roulCtx.fillStyle = '#ffffff'; roulCtx.fill(); roulCtx.strokeStyle = '#0f172a'; roulCtx.lineWidth = 1.2; roulCtx.stroke();
-    }
-    drawRouletteWheel();
-
-    const roulNumsGrid = document.getElementById('roul-nums-grid');
-    for (let n = 1; n <= 36; n++) {
-      const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'bet-cell ' + (RED_NUMS.has(n) ? 'red' : 'blk');
-      btn.dataset.slot = `num:${n}`; btn.innerHTML = `${n}<span class="bet-badge"></span>`;
-      btn.onclick = () => placeRoulBet(`num:${n}`); roulNumsGrid.appendChild(btn);
-    }
-    document.getElementById('roul-bet-red').onclick = () => placeRoulBet('color:red');
-    document.getElementById('roul-bet-blk').onclick = () => placeRoulBet('color:black');
-    document.getElementById('roul-bet-0').onclick = () => placeRoulBet('num:0');
-    refreshBetBadges();
-
-    document.getElementById('roul-spin-btn').onclick = () => {
-      if (roulSpinning) return;
-      const totalBet = Array.from(roulBets.values()).reduce((a, b) => a + b, 0);
-      if (totalBet <= 0) { document.getElementById('roul-result').textContent = 'Сначала поставь фишки на один или несколько слотов.'; return; }
-      initAudio(); roulSpinning = true;
-      const turns = Math.random() < 0.5 ? 2 : 3, targetIdx = Math.floor(Math.random() * WHEEL_ORDER.length);
-      const step = (Math.PI * 2) / WHEEL_ORDER.length, targetAngle = targetIdx * step - Math.PI / 2 + step * 0.5;
-      const startAngle = ballAngle, deltaAngle = turns * Math.PI * 2 + ((targetAngle - startAngle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
-      const duration = 2200 + turns * 320, t0 = performance.now();
-      let lastTickStep = 0;
-      function stepBall(now) {
-        const p = Math.min(1, (now - t0) / duration), eased = 1 - Math.pow(1 - p, 3);
-        ballAngle = startAngle + deltaAngle * eased; ballRadius = 73 - eased * 17;
-        const curStep = Math.floor((ballAngle - startAngle) / step);
-        if (curStep > lastTickStep) { lastTickStep = curStep; playBallTick(); }
-        drawRouletteWheel();
-        if (p < 1) requestAnimationFrame(stepBall);
-        else {
-          roulSpinning = false;
-          const n = WHEEL_ORDER[targetIdx], color = n === 0 ? 'green' : (RED_NUMS.has(n) ? 'red' : 'black');
-          let payout = 0;
-          roulBets.forEach((amt, key) => { if (key === `num:${n}`) payout += amt * 36; else if (key === `color:${color}`) payout += amt * 2; });
-          if (payout > 0) { updateChips(payout); playPinStrikeSound(6); }
-          roulBets.clear(); refreshBetBadges();
-          document.getElementById('roul-result').textContent = `Оборотов: ${turns}. Выпало ${n} (${color === 'green' ? 'Зеро' : color === 'red' ? 'Красное' : 'Чёрное'}). ` + (payout ? `Выигрыш: +${payout} фишек!` : 'Мимо.');
-        }
-      }
-      requestAnimationFrame(stepBall);
-    };
-    document.getElementById('close-roul').onclick = () => {
-      if (roulSpinning) return;
-      const refund = Array.from(roulBets.values()).reduce((a, b) => a + b, 0);
-      if (refund > 0) { updateChips(refund); roulBets.clear(); refreshBetBadges(); }
-      roulModal.style.display = 'none';
-    };
-
-    let slotBet = 10;
-    const slotChipBar = document.getElementById('slot-chip-bar');
-    function syncSlotUi() {
-      document.getElementById('slot-result').textContent = `Ставка: ${slotBet} фишек`;
-      document.getElementById('slot-spin').textContent = `Крутить (-${slotBet})`;
-    }
-    BET_DENOMS_10_100.forEach(val => {
-      const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'chip-pick' + (val === slotBet ? ' active' : '');
-      btn.textContent = String(val);
-      btn.onclick = () => { slotBet = val; slotChipBar.querySelectorAll('.chip-pick').forEach(b => b.classList.remove('active')); btn.classList.add('active'); syncSlotUi(); };
-      slotChipBar.appendChild(btn);
-    });
-    syncSlotUi();
-
-    const SLOT_SYMS = ['🍒', '🍋', '🔔', '💎', '7️⃣'];
-    document.getElementById('slot-spin').onclick = () => {
-      if (chips < slotBet) { document.getElementById('slot-result').textContent = `Не хватает фишек (нужно ${slotBet}).`; return; }
-      updateChips(-slotBet);
-      const r = [0, 1, 2].map(() => SLOT_SYMS[Math.floor(Math.random() * SLOT_SYMS.length)]);
-      r.forEach((s, idx) => document.getElementById(`reel-${idx}`).textContent = s);
-      const mult = slotBet / 10;
-      if (r[0] === r[1] && r[1] === r[2]) { const win = (r[0] === '7️⃣' ? 160 : 72) * mult; updateChips(win); document.getElementById('slot-result').textContent = `ДЖЕКПОТ! +${win} фишек!`; playPinStrikeSound(8); }
-      else if (r[0] === r[1] || r[1] === r[2] || r[0] === r[2]) { const win = 18 * mult; updateChips(win); document.getElementById('slot-result').textContent = `Две совпали! +${win} фишек.`; }
-      else document.getElementById('slot-result').textContent = `Ставка ${slotBet} — не повезло, крути ещё.`;
-    };
-    document.getElementById('close-slot').onclick = () => slotModal.style.display = 'none';
-
-    let pokerBet = 10;
-    const pokerChipBar = document.getElementById('poker-chip-bar');
-    const SUITS = ['♠', '♥', '♦', '♣'], RANKS = ['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
-    let pokerHand = [], pokerHeld = [false,false,false,false,false], pokerPhase = 'idle';
-    function syncPokerUi() {
-      if (pokerPhase === 'idle') {
-        document.getElementById('poker-deal').textContent = `Раздать (-${pokerBet})`;
-        document.getElementById('poker-result').textContent = `Ставка: ${pokerBet} фишек. Собери пару, тройку, фулл-хаус, каре или флеш.`;
-      }
-    }
-    BET_DENOMS_10_100.forEach(val => {
-      const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'chip-pick' + (val === pokerBet ? ' active' : '');
-      btn.textContent = String(val);
-      btn.onclick = () => {
-        if (pokerPhase === 'hold') return;
-        pokerBet = val; pokerChipBar.querySelectorAll('.chip-pick').forEach(b => b.classList.remove('active')); btn.classList.add('active'); syncPokerUi();
-      };
-      pokerChipBar.appendChild(btn);
-    });
-    syncPokerUi();
-
-    function makeDeck() { const d = []; for (const s of SUITS) for (const r of RANKS) d.push({ s, r }); return d.sort(() => Math.random() - 0.5); }
-    let pokerDeck = makeDeck();
-    function renderPoker() {
-      const box = document.getElementById('poker-cards'); box.innerHTML = '';
-      pokerHand.forEach((c, i) => {
-        const el = document.createElement('div');
-        el.className = 'playing-card' + ((c.s === '♥' || c.s === '♦') ? ' red' : '') + (pokerHeld[i] ? ' held' : '');
-        el.textContent = `${c.r}${c.s}`;
-        el.onclick = () => { if (pokerPhase === 'hold') { pokerHeld[i] = !pokerHeld[i]; renderPoker(); } };
-        box.appendChild(el);
-      });
-    }
-    function evalPoker() {
-      const mult = pokerBet / 10;
-      const counts = {}; pokerHand.forEach(c => counts[c.r] = (counts[c.r] || 0) + 1);
-      const vals = Object.values(counts).sort((a, b) => b - a);
-      const isFlush = pokerHand.every(c => c.s === pokerHand[0].s);
-      if (isFlush) return [52 * mult, `Флеш! +${52 * mult} фишек!`];
-      if (vals[0] === 4) return [80 * mult, `Каре! +${80 * mult} фишек!`];
-      if (vals[0] === 3 && vals[1] === 2) return [60 * mult, `Фулл-хаус! +${60 * mult} фишек!`];
-      if (vals[0] === 3) return [32 * mult, `Тройка! +${32 * mult} фишек!`];
-      if (vals[0] === 2 && vals[1] === 2) return [22 * mult, `Две пары! +${22 * mult} фишек!`];
-      if (vals[0] === 2) return [13 * mult, `Пара! +${13 * mult} фишек.`];
-      return [0, 'Старшая карта — мимо.'];
-    }
-    document.getElementById('poker-deal').onclick = () => {
-      if (pokerPhase === 'idle') {
-        if (chips < pokerBet) { document.getElementById('poker-result').textContent = `Не хватает фишек (нужно ${pokerBet}).`; return; }
-        updateChips(-pokerBet); pokerDeck = makeDeck(); pokerHand = pokerDeck.splice(0, 5); pokerHeld = [false,false,false,false,false];
-        pokerPhase = 'hold'; document.getElementById('poker-deal').textContent = 'Обменять карты';
-        document.getElementById('poker-result').textContent = `Ставка ${pokerBet}. Выбери карты для удержания и нажми «Обменять карты».`;
-        renderPoker();
-      } else {
-        for (let i = 0; i < 5; i++) if (!pokerHeld[i]) pokerHand[i] = pokerDeck.pop();
-        const [win, msg] = evalPoker();
-        if (win > 0) { updateChips(win); playPinStrikeSound(5); }
-        document.getElementById('poker-result').textContent = msg;
-        pokerPhase = 'idle'; syncPokerUi();
-        renderPoker();
-      }
-    };
-    document.getElementById('close-poker').onclick = () => pokerModal.style.display = 'none';
-
-    let playing = false, inLaneMode = false, ballRolling = false;
-    let activeBall = null, ballVel = new THREE.Vector3(), ballSpinX = 0, returnAnim = null;
-    let spinClicks = 0, spinShotActive = false;
-    let effectType = null, effectTime = 0, rivalTimer = 11;
-    let knockedThisThrow = 0;
-
-    const scorePill = document.getElementById('score-pill'), recordPill = document.getElementById('record-pill'), partyPill = document.getElementById('party-pill'), effectPill = document.getElementById('effect-pill');
-    const throwUI = document.getElementById('throw-ui'), barModal = document.getElementById('bar-modal'), endModal = document.getElementById('end-modal');
-    const spinBtn = document.getElementById('spin-toggle-btn');
-
-    spinBtn.onclick = () => {
-      if (ballRolling) return;
-      spinClicks++;
-      if (spinClicks >= 2) { spinClicks = 2; spinShotActive = true; spinBtn.classList.add('spin-on'); spinBtn.textContent = '🌀 Кручёный ГОТОВ (2/2)'; }
-      else { spinBtn.classList.remove('spin-on'); spinBtn.textContent = '🌀 Кручёный: 1/2'; }
-    };
-
-    function currentLane() { return lanes[currentLaneIdx]; }
-    function checkPartyTrigger() {
-      if (totalAllTime >= nextPartyThreshold) {
-        partyTimer = 60;
-        while (totalAllTime >= nextPartyThreshold) nextPartyThreshold += 500;
-        document.getElementById('music-pill').textContent = '🎉 Весёлый драйв';
-        speakLine('Светомузыка включена!');
-      }
-    }
-
-    function updateHud() {
-      const l = currentLane();
-      if (l.playerTotal > bestScore) { bestScore = l.playerTotal; localStorage.setItem('bowl_best_score', String(bestScore)); }
-      scorePill.textContent = currentRoom === 'casino'
-        ? 'Зал: Казино'
-        : `Вы: ${l.playerTotal} | Соперник: ${l.rivalTotal} | Фрейм ${l.frame}/10 (бр. ${l.ballInFrame})`;
-      chipsPill.textContent = `Фишки: ${chips}`;
-      recordPill.textContent = `Рекорд: ${bestScore} | Общий: ${totalAllTime}`;
-      partyPill.style.display = partyTimer > 0 ? 'block' : 'none';
-      if (effectType && effectTime > 0) { effectPill.style.display = 'block'; effectPill.className = 'pill ' + (effectType === 'drunk' ? 'drunk' : 'buff'); effectPill.textContent = effectType === 'drunk' ? `Бурбон: шатает (${Math.ceil(effectTime)}с)` : `Эспрессо: точность + (${Math.ceil(effectTime)}с)`; } else effectPill.style.display = 'none';
-    }
-
-    function resetPins(lane) {
-      for (const p of lane.pins) {
-        p.visible = true; p.userData.down = false; p.userData.vx = p.userData.vz = p.userData.vr = 0;
-        p.position.set(p.userData.homeX, 0.08, p.userData.homeZ); p.rotation.set(0, 0, 0);
-      }
-    }
-
-    function resetRackBalls(lane) {
-      for (const b of lane.rackBalls) {
-        b.position.copy(b.userData.home);
-        b.rotation.set(0.52, 0.25, -0.35);
-      }
-    }
-
-    function clearFallenPins(lane) {
-      for (const p of lane.pins) { if (p.userData.down) p.visible = false; }
-    }
-
-    function enterLaneMode(ball) {
-      if (ballRolling || currentRoom !== 'bowling' || currentLane().gameOver) return;
-      currentLaneIdx = ball.userData.laneIdx; inLaneMode = true; activeBall = ball;
-      spinClicks = 0; spinShotActive = false; spinBtn.classList.remove('spin-on'); spinBtn.textContent = '🌀 Кручёный: 0/2';
-      yaw = 0; pitch = -0.08;
-      camera.position.set(LANE_XS[currentLaneIdx], 1.55, LANE_Z_START + 2.3);
-      ball.position.set(LANE_XS[currentLaneIdx] + 0.16, 0.92, LANE_Z_START + 1.35);
-      throwUI.style.display = 'flex'; updateHud();
-    }
-
-    function leaveLaneMode() { inLaneMode = false; throwUI.style.display = 'none'; if (activeBall && !ballRolling) { activeBall.position.copy(activeBall.userData.home); activeBall.rotation.set(0.52, 0.25, -0.35); activeBall = null; } }
-    document.getElementById('leave-lane-btn').onclick = leaveLaneMode;
-
-    function launchBall(speed, sideOffset) {
-      if (!activeBall || ballRolling) return;
-      ballRolling = true; knockedThisThrow = 0;
-      let drift = sideOffset;
-      if (effectType === 'drunk') drift += (Math.random() - 0.5) * 2.2;
-      if (effectType === 'focus') drift *= 0.25;
-      ballSpinX = 0;
-      if (spinShotActive) {
-        const luckyHook = Math.random() < 0.58;
-        ballSpinX = luckyHook ? (Math.random() > 0.5 ? 1.55 : -1.55) : (Math.random() > 0.5 ? 3.4 : -3.4);
-        speakLine(luckyHook ? 'Мощная подкрутка!' : 'Слишком сильно закрутил!');
-      }
-      spinClicks = 0; spinShotActive = false; spinBtn.classList.remove('spin-on'); spinBtn.textContent = '🌀 Кручёный: 0/2';
-      activeBall.position.set(LANE_XS[currentLaneIdx], BALL_R + 0.08, LANE_Z_START + 0.35);
-      ballVel.set(drift, 0, -speed); playRollSound();
-    }
-
-    function openEndModal() {
-      const l = currentLane(), won = l.playerTotal >= l.rivalTotal;
-      l.gameOver = true;
-      if (won && !wonLaneBonus.has(currentLaneIdx)) { wonLaneBonus.add(currentLaneIdx); updateChips(100); speakLine('Победа на дорожке! +100 фишек!'); }
-      document.getElementById('end-title').textContent = won ? 'Победа! (+100 фишек)' : 'Соперник впереди';
-      document.getElementById('end-score').textContent = `Вы: ${l.playerTotal} — Соперник: ${l.rivalTotal}`;
-      const grid = document.getElementById('lane-choices'); grid.innerHTML = '';
-      for (let i = 0; i < lanes.length; i++) {
-        if (i === currentLaneIdx) continue;
-        const btn = document.createElement('button'); btn.className = 'btn'; btn.textContent = `Дорожка ${i + 1}`;
-        btn.onclick = () => {
-          laneDifficulties = DIFFICULTIES.slice().sort(() => Math.random() - 0.5);
-          currentLaneIdx = i; const nl = currentLane();
-          nl.playerRolls = []; nl.playerTotal = 0; nl.rivalTotal = 0;
-          nl.frame = 1; nl.ballInFrame = 1; nl.firstRollPts = 0; nl.gameOver = false;
-          resetPins(nl); resetRackBalls(nl); drawScoreboard(nl.sb, `LANE ${i + 1}`, [], 1, 1);
-          endModal.style.display = 'none'; camera.position.set(LANE_XS[i], 1.65, LANE_Z_START + 3.4); yaw = 0; pitch = 0; updateHud();
-        };
-        grid.appendChild(btn);
-      }
-      endModal.style.display = 'flex';
-    }
-
-    function finishThrow() {
-      const lane = currentLane();
-      const hit = knockedThisThrow;
-      if (hit > 0) playPinStrikeSound(hit);
-
-      lane.playerRolls.push(hit);
-      totalAllTime += hit;
-      localStorage.setItem('bowl_total_score', String(totalAllTime));
-      checkPartyTrigger();
-
-      const ball = activeBall;
-      const carpetX = LANE_XS[currentLaneIdx] + (LANE_W / 2 + 0.55);
-      const minSpacing = BALL_R * 2 + 0.03;
-      let targetZ = LANE_Z_START - 1.35;
-      for (const other of lane.rackBalls) {
-        if (other === ball) continue;
-        if (Math.abs(other.position.x - carpetX) < BALL_R * 1.8 && Math.abs(other.position.z - targetZ) < minSpacing) {
-          targetZ = Math.min(targetZ, other.position.z - minSpacing);
-        }
-      }
-      const returnStart = new THREE.Vector3(carpetX, BALL_R + 0.01, LANE_Z_END + 1.4);
-      const stopOnCarpet = new THREE.Vector3(carpetX, BALL_R + 0.01, targetZ);
-      ball.position.copy(returnStart);
-      returnAnim = { ball, from: returnStart, to: stopOnCarpet, t: 0 };
-
-      let message = '', shouldResetPins = false, finishGame = false;
-      if (lane.frame < 10) {
-        if (lane.ballInFrame === 1) {
-          if (hit === 10) { message = 'Страйк! (X)'; shouldResetPins = true; lane.frame++; lane.ballInFrame = 1; lane.firstRollPts = 0; }
-          else { message = hit === 0 ? 'Мимо! Остались все 10.' : `Сбил ${hit}. Осталось ${10 - hit}.`; lane.firstRollPts = hit; lane.ballInFrame = 2; clearFallenPins(lane); }
-        } else {
-          message = (lane.firstRollPts + hit === 10) ? 'Спэр! (/)' : (hit === 0 ? 'Мимо! (0)' : `Добил ещё ${hit}.`);
-          shouldResetPins = true; lane.frame++; lane.ballInFrame = 1; lane.firstRollPts = 0;
-        }
-      } else {
-        if (lane.ballInFrame === 1) {
-          lane.firstRollPts = hit;
-          if (hit === 10) { message = 'Страйк в 10-м! (+2 броска)'; shouldResetPins = true; lane.ballInFrame = 2; }
-          else { message = hit === 0 ? 'Мимо!' : `Сбил ${hit}. Осталось ${10 - hit}.`; clearFallenPins(lane); lane.ballInFrame = 2; }
-        } else if (lane.ballInFrame === 2) {
-          if (lane.firstRollPts === 10) {
-            if (hit === 10) { message = 'Ещё страйк! (+1 бросок)'; shouldResetPins = true; }
-            else { message = hit === 0 ? 'Мимо!' : `Сбил ${hit}.`; clearFallenPins(lane); }
-            lane.ballInFrame = 3;
-          } else if (lane.firstRollPts + hit === 10) { message = 'Спэр в 10-м! (+1 бросок)'; shouldResetPins = true; lane.ballInFrame = 3; }
-          else { message = hit === 0 ? 'Мимо! Партия окончена.' : `Сбил ${hit}. Партия окончена.`; finishGame = true; }
-        } else {
-          message = hit === 10 ? 'Финальный страйк!' : (hit === 0 ? 'Мимо! Конец игры.' : `Финал: +${hit}.`);
-          finishGame = true;
-        }
-      }
-
-      const calc = computeBowlingGame(lane.playerRolls);
-      lane.playerTotal = calc.total;
-      drawScoreboard(lane.sb, `LANE ${currentLaneIdx + 1}`, lane.playerRolls, lane.frame, lane.ballInFrame);
-      updateHud();
-
-      setTimeout(() => {
-        if (shouldResetPins) resetPins(lane);
-        speakLine(message);
-        ballRolling = false; activeBall = null; inLaneMode = false; throwUI.style.display = 'none';
-        if (finishGame) openEndModal();
-        updateHud();
-      }, 950);
-    }
-
-    document.getElementById('drink-bourbon').onclick = () => { effectType = 'drunk'; effectTime = 25; barModal.style.display = 'none'; speakLine('Осторожнее с бурбоном!'); updateHud(); };
-    document.getElementById('drink-espresso').onclick = () => { effectType = 'focus'; effectTime = 30; barModal.style.display = 'none'; speakLine('Эспрессо готов — точность выше!'); updateHud(); };
-    document.getElementById('close-bar').onclick = () => barModal.style.display = 'none';
-
-    const raycaster = new THREE.Raycaster();
-    function pickObjectAtClient(clientX, clientY) {
-      const ndc = new THREE.Vector2((clientX / innerWidth) * 2 - 1, -(clientY / innerHeight) * 2 + 1);
-      raycaster.setFromCamera(ndc, camera);
-      const hits = raycaster.intersectObjects(clickableObjects, true);
-      if (!hits.length) return null;
-      let o = hits[0].object; while (o && !o.userData?.interactType) o = o.parent; return o;
-    }
-
-    const keys = {}; let yaw = 0, pitch = 0;
-    addEventListener('keydown', e => keys[e.code] = true); addEventListener('keyup', e => keys[e.code] = false);
-    document.getElementById('start-door').onclick = () => { initAudio(); document.getElementById('start-overlay').style.display = 'none'; playing = true; updateHud(); speakLine('Добро пожаловать в боулинг клуб!'); };
-
-    let ptrId = null, startX = 0, startY = 0, startTime = 0, lastX = 0, lastY = 0, holdWalking = false;
-    renderer.domElement.addEventListener('pointerdown', e => {
-      if (!playing || anyModalOpen()) return;
-      ptrId = e.pointerId; startX = lastX = e.clientX; startY = lastY = e.clientY; startTime = performance.now();
-      holdWalking = false;
-    });
-    renderer.domElement.addEventListener('pointermove', e => {
-      if (!playing || e.pointerId !== ptrId) return;
-      const dx = e.clientX - lastX, dy = e.clientY - lastY;
-      const yawSens = currentRoom === 'cinema' ? 0.0016 : 0.0038;
-      if (!inLaneMode) { yaw -= dx * yawSens; pitch = Math.max(-1.05, Math.min(1.05, pitch - dy * 0.0038)); }
-      lastX = e.clientX; lastY = e.clientY;
-    });
-    renderer.domElement.addEventListener('pointerup', e => {
-      if (!playing || e.pointerId !== ptrId) return;
-      const dtMs = Math.max(40, performance.now() - startTime), totalDy = startY - e.clientY, totalDx = e.clientX - startX;
-      const wasHoldWalk = holdWalking;
-      holdWalking = false;
-      if (inLaneMode && !ballRolling && totalDy > 55) launchBall(Math.min(16.5, Math.max(6.2, (totalDy / dtMs) * 14)), Math.max(-2.2, Math.min(2.2, (totalDx / innerWidth) * 6.5)));
-      else if (!inLaneMode && !wasHoldWalk && Math.hypot(totalDx, totalDy) < 22 && dtMs < 420) {
-        const obj = pickObjectAtClient(e.clientX, e.clientY), t = obj?.userData.interactType;
-        if (t === 'cinema_screen') {
-          syncCinemaSeekUi();
-          cinemaSeekBar.style.display = cinemaSeekBar.style.display === 'flex' ? 'none' : 'flex';
-        }
-        else if (t === 'ball') enterLaneMode(obj);
-        else if (t === 'bartender') barModal.style.display = 'flex';
-        else if (t === 'to_cinema') enterCinemaRoom();
-        else if (t === 'exit_cinema') exitCinemaRoom();
-        else if (t === 'cinema_seat') {
-          const seat = cinemaSeats[obj.userData.seatIdx];
-          if (seat && !seat.occupied) {
-            cinemaSeated = true;
-            camera.position.set(seat.x, seat.y + 1.52, seat.z + 0.08);
-            yaw = 0; pitch = 0.08;
-          }
-        }
-        else if (t === 'to_casino') { currentRoom = 'casino'; camera.position.set(CASINO_X, 1.65, CASINO_Z + 4.5); yaw = 0; pitch = 0; updateHud(); speakLine('Вы в казино!'); }
-        else if (t === 'to_bowling') { currentRoom = 'bowling'; camera.position.set(HALL_W / 2 - 1.8, 1.65, -6.8); yaw = Math.PI / 2; pitch = 0; updateHud(); speakLine('Вы вернулись в боулинг.'); }
-        else if (t === 'exit_street') { camera.position.set(0, 1.65, 13.5); yaw = Math.PI; pitch = 0; speakLine('Вы вышли на улицу — идёт снег.'); }
-        else if (t === 'roulette') { refreshBetBadges(); roulModal.style.display = 'flex'; }
-        else if (t === 'slot') { syncSlotUi(); slotModal.style.display = 'flex'; }
-        else if (t === 'poker') { if (pokerPhase === 'idle') { pokerDeck = makeDeck(); pokerHand = pokerDeck.splice(0, 5); pokerHeld = [false,false,false,false,false]; syncPokerUi(); renderPoker(); } pokerModal.style.display = 'flex'; }
-      }
-      ptrId = null;
-    });
-    renderer.domElement.addEventListener('pointercancel', () => { ptrId = null; holdWalking = false; });
-
-    updateHud();
-    let prev = performance.now();
-    function loop(now) {
-      requestAnimationFrame(loop);
-      const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
-
-      const pos = snowGeo.attributes.position.array;
-      for (let i = 0; i < SNOW_COUNT; i++) { pos[i * 3 + 1] -= dt * (1.8 + (i % 3) * 0.5); pos[i * 3] += Math.sin(now * 0.001 + i) * dt * 0.4; if (pos[i * 3 + 1] < 0) pos[i * 3 + 1] = 10.5; }
-      snowGeo.attributes.position.needsUpdate = true;
-
-      if (currentRoom !== 'cinema' && partyTimer > 0) {
-        partyTimer = Math.max(0, partyTimer - dt);
-        const hue = (now * 0.0015) % 1; neonPink.color.setHSL(hue, 0.95, 0.58); neonBlue.color.setHSL((hue + 0.5) % 1, 0.95, 0.58); clubWarm.color.setHSL((hue + 0.25) % 1, 0.9, 0.6);
-        if (partyTimer === 0) { neonPink.color.setHex(0xf472b6); neonBlue.color.setHex(0x38bdf8); clubWarm.color.setHex(0xffb86c); document.getElementById('music-pill').textContent = `🎵 ${TRACK_NAMES[musicTrackIdx]}`; updateHud(); }
-      }
-      if (playing && effectType) { effectTime -= dt; if (effectTime <= 0) { effectType = null; effectTime = 0; } updateHud(); }
-
-      const drunkSway = (currentRoom !== 'cinema' && effectType === 'drunk') ? Math.sin(now * 0.004) * 0.05 : 0;
-      camera.rotation.order = 'YXZ'; camera.rotation.y = yaw + drunkSway * 0.4; camera.rotation.x = pitch; camera.rotation.z = drunkSway;
-
-      if (playing && !inLaneMode && !anyModalOpen()) {
-        if (ptrId !== null && (now - startTime) > 220 && Math.hypot(lastX - startX, lastY - startY) < 32) {
-          holdWalking = true;
-        }
-        const fwd = ((keys['KeyW'] || keys['ArrowUp'] || holdWalking) ? 1 : 0) - ((keys['KeyS'] || keys['ArrowDown']) ? 1 : 0);
-        const side = ((keys['KeyD'] || keys['ArrowRight']) ? 1 : 0) - ((keys['KeyA'] || keys['ArrowLeft']) ? 1 : 0);
-        if (fwd || side) {
-          if (currentRoom === 'cinema' && cinemaSeated) standUpFromCinemaSeat();
-          const v = new THREE.Vector3(side, 0, -fwd).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).multiplyScalar(3.6 * dt);
-          if (currentRoom === 'bowling') { camera.position.x = Math.max(-HALL_W / 2 + 0.9, Math.min(HALL_W / 2 - 0.9, camera.position.x + v.x)); camera.position.z = Math.max(-17.0, Math.min(20.0, camera.position.z + v.z)); }
-          else if (currentRoom === 'casino') { camera.position.x = Math.max(CASINO_X - 9.0, Math.min(CASINO_X + 9.0, camera.position.x + v.x)); camera.position.z = Math.max(CASINO_Z - 8.6, Math.min(CASINO_Z + 8.8, camera.position.z + v.z)); }
-          else if (currentRoom === 'cinema') {
-            camera.position.x = Math.max(CINEMA_X - CINEMA_W / 2 + 1.0, Math.min(CINEMA_X + CINEMA_W / 2 - 1.0, camera.position.x + v.x));
-            camera.position.z = Math.max(cFrontZ + 4.5, Math.min(cBackZ - 1.4, camera.position.z + v.z));
-            const t = Math.max(0, Math.min(1, (camera.position.z - (cFrontZ + 10.5)) / (8 * 2.65)));
-            camera.position.y = 2.65 + t * 4.75;
-          }
-        }
-      }
-
-      if (ballRolling && activeBall) {
-        if (ballSpinX) ballVel.x += ballSpinX * dt;
-        activeBall.position.addScaledVector(ballVel, dt); activeBall.rotation.x -= ballVel.z * dt * 3;
-        const lane = currentLane();
-        for (const p of lane.pins) {
-          if (p.visible && !p.userData.down && Math.hypot(activeBall.position.x - p.position.x, activeBall.position.z - p.position.z) < 0.24) {
-            p.userData.down = true; knockedThisThrow++;
-            p.userData.vx = (p.position.x - activeBall.position.x) * 8 + (Math.random() - 0.5) * 2;
-            p.userData.vz = ballVel.z * 0.55; p.userData.vr = (Math.random() > 0.5 ? 1 : -1) * 9;
-          }
-        }
-        for (const p of lane.pins) {
-          if (p.visible && p.userData.down) {
-            p.position.x += p.userData.vx * dt; p.position.z += p.userData.vz * dt;
-            p.rotation.x -= p.userData.vr * dt; p.userData.vx *= 0.94; p.userData.vz *= 0.94;
-          }
-        }
-        if (activeBall.position.z < LANE_Z_END + 0.15) finishThrow();
-      }
-
-      if (returnAnim) {
-        returnAnim.t += dt * 0.72;
-        const ease = 1 - Math.pow(1 - Math.min(1, returnAnim.t), 2);
-        returnAnim.ball.position.lerpVectors(returnAnim.from, returnAnim.to, ease);
-        returnAnim.ball.rotation.x += dt * 11 * (1 - ease * 0.7);
-        if (returnAnim.t >= 1) returnAnim = null;
-      }
-
-      for (const s of seatedDrinkers) {
-        s.guest.rotation.y = s.baseRotY + Math.sin(now * 0.002 + s.phase) * 0.2;
-        if (s.drinks) s.guest.userData.parts.armR.rotation.x = -Math.max(0, Math.sin(now * 0.0016 + s.phase)) * 0.6;
-      }
-
-      for (const v of cinemaViewers) {
-        v.mesh.rotation.y = Math.PI + Math.sin(now * 0.0008 + v.phase) * 0.05;
-        v.mesh.userData.parts.armR.rotation.x = -0.35 + Math.sin(now * 0.0022 + v.phase) * 0.08;
-      }
-
-      for (const npc of [...npcWalkers, ...casinoWalkers]) {
-        npc.position.x += npc.userData.dir * npc.userData.speed * dt; npc.rotation.y = npc.userData.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-        if (npc.position.x > npc.userData.maxX) npc.userData.dir = -1; if (npc.position.x < npc.userData.minX) npc.userData.dir = 1;
-        const parts = npc.userData?.parts; if (!parts) continue;
-        const swing = Math.sin(now * 0.008 + npc.userData.phase) * 0.42;
-        parts.legL.rotation.x = swing; parts.legR.rotation.x = -swing; parts.kneeL.rotation.x = Math.max(0, -swing * 0.65); parts.kneeR.rotation.x = Math.max(0, swing * 0.65); parts.armL.rotation.x = -swing * 0.7; parts.armR.rotation.x = swing * 0.7;
-      }
-
-      if (playing && currentRoom === 'bowling' && endModal.style.display !== 'flex') {
-        rivalTimer -= dt;
-        if (rivalTimer <= 0) {
-          rivalTimer = 14 + Math.random() * 5;
-          const diff = laneDifficulties[currentLaneIdx] || DIFFICULTIES[1];
-          const pts = Math.random() < diff.strikeChance ? 10 : (diff.minPts + Math.floor(Math.random() * (diff.maxPts - diff.minPts + 1)));
-          const l = currentLane(); l.rivalTotal += pts;
-          playPinStrikeSound(pts); speakLine(pts === 10 ? 'Страйк у соперника!' : `Соперник сбил ${pts}.`); updateHud();
-        }
-      }
-
-      if (currentRoom === 'cinema') {
-        if (cinemaVideo.readyState >= 2) cinemaVideoTex.needsUpdate = true;
-        const pulse = 22 + Math.sin(now * 0.003) * 3.5;
-        screenGlow.intensity = pulse;
-        screenSpot.intensity = pulse * 2.6;
-      }
-
-      renderer.render(scene, camera);
-    }
-    requestAnimationFrame(loop);
-
-    addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
-  </script>
+<div id="start-overlay">
+<div class="club-facade">
+<div class="neon-sign">🎳 боулинг клуб</div>
+<button id="start-door" type="button"><span>СТАРТ</span></button>
+</div>
+</div>
+​<div id="hud">
+<div class="pill accent" id="score-pill">Вы: 0 | Соперник: 0 | Фрейм 1/10 (бр. 1)</div>
+<div class="pill gold" id="chips-pill">Фишки: 500</div>
+<div class="pill" id="record-pill">Рекорд: 0 | Общий: 0</div>
+<div class="pill" id="music-pill">🎵 Клубный фанк</div>
+<div class="pill party" id="party-pill" style="display:none;">🎉 СВЕТОМУЗЫКА</div>
+<div class="pill" id="effect-pill" style="display:none;"></div>
+<div class="audio-ctrl">
+<button id="mute-btn" type="button">🔊</button>
+<input id="vol-slider" type="range" min="0" max="100" value="70" title="Громкость" />
+</div>
+</div>
+​<div id="cinema-frame">
+<video id="cinema-video" playsinline crossorigin="anonymous"></video>
+</div>
+​<div id="cinema-seek-bar">
+<div class="seek-row">
+<button class="seek-btn" id="cinema-play-btn" type="button">⏸</button>
+<input id="cinema-seek-range" type="range" min="0" max="100" step="1" value="16" />
+<span id="cinema-seek-time">00:16 / --:--</span>
+</div>
+<div class="seek-btns">
+<button class="seek-btn" id="cinema-rew-btn" type="button">-10с</button>
+<button class="seek-btn" id="cinema-fwd-btn" type="button">+10с</button>
+<button class="seek-btn" id="cinema-seek-close" type="button">Скрыть</button>
+</div>
+</div>
+​<div id="toast"></div>
+<div id="err-box"></div>
+​<div id="throw-ui">
+<div id="throw-hint">Свайп вверх — бросок. 2× «Кручёный» + свайп — шанс закрутить страйк!</div>
+<div class="throw-actions">
+<button class="btn" id="spin-toggle-btn">🌀 Кручёный: 0/2</button>
+<button class="btn" id="leave-lane-btn">Отойти от дорожки</button>
+</div>
+</div>
+​<div id="bar-modal">
+<div class="modal-card">
+<b style="font-size:16px;color:#fbcfe8;">Бармен</b>
+<span style="font-size:13px;color:#cbd5e1;">«Что налить, чемпион?»</span>
+<button class="drink-btn" id="drink-bourbon"><b>🥃 Бурбон со льдом</b><small>Теряется координация броска (25 сек)</small></button>
+<button class="drink-btn" id="drink-espresso"><b>☕ Двойной эспрессо</b><small>Повышает точность броска (30 сек)</small></button>
+<button class="btn" id="close-bar">Отойти</button>
+</div>
+</div>
+​<div id="end-modal">
+<div class="modal-card">
+<b style="font-size:18px;color:#fde68a;" id="end-title">Партия окончена</b>
+<p style="font-size:14px;color:#e2e8f0;" id="end-score">Вы: 0 — Соперник: 0</p>
+<p style="font-size:12px;color:#94a3b8;">Выбери другую дорожку (сложность скрыта и перемешана):</p>
+<div class="lane-grid" id="lane-choices"></div>
+</div>
+</div>
+​<!-- РУЛЕТКА -->
+<div id="roulette-modal">
+<div class="modal-card gold">
+<b style="font-size:18px;color:#fde68a;">🎡 Стол рулетки</b>
+<div class="roul-felt">
+<div class="roul-stage">
+<canvas id="roul-canvas" width="166" height="166"></canvas>
+</div>
+<div class="chip-bar" id="roul-chip-bar"></div>
+<div class="btn-row-3" style="width:100%;">
+<button class="bet-cell red" id="roul-bet-red" data-slot="color:red">Красное (x2)<span class="bet-badge" id="badge-color:red"></span></button>
+<button class="bet-cell grn" id="roul-bet-0" data-slot="num:0">0 (x36)<span class="bet-badge" id="badge-num:0"></span></button>
+<button class="bet-cell blk" id="roul-bet-blk" data-slot="color:black">Чёрное (x2)<span class="bet-badge" id="badge-color:black"></span></button>
+</div>
+<div class="roul-grid" id="roul-nums-grid"></div>
+</div>
+<p style="font-size:13px;color:#fef08a;" id="roul-result">Нажми на слоты, чтобы поставить фишки, затем крути шарик.</p>
+<div class="btn-row">
+<button class="btn gold" id="roul-spin-btn">Крутить шарик</button>
+<button class="btn" id="roul-clear-bets">Снять ставки</button>
+</div>
+<button class="btn" id="close-roul">Встать из-за стола</button>
+</div>
+</div>
+​<!-- АВТОМАТ -->
+<div id="slot-modal">
+<div class="modal-card gold">
+<b style="font-size:18px;color:#fde68a;">🎰 Игровой автомат</b>
+<div class="slot-reels">
+<div class="reel" id="reel-0">🍒</div>
+<div class="reel" id="reel-1">🍋</div>
+<div class="reel" id="reel-2">7️⃣</div>
+</div>
+<div class="chip-bar" id="slot-chip-bar"></div>
+<p style="font-size:13px;color:#fef08a;" id="slot-result">Ставка: 10 фишек</p>
+<div class="btn-row">
+<button class="btn gold" id="slot-spin">Крутить (-10)</button>
+<button class="btn" id="close-slot">Закрыть</button>
+</div>
+</div>
+</div>
+​<!-- ПОКЕР -->
+<div id="poker-modal">
+<div class="modal-card gold">
+<b style="font-size:18px;color:#fde68a;">🃏 Покерный стол</b>
+<div class="poker-felt">
+<div style="font-size:11px;color:#bbf7d0;">Карты на столе (нажми на карту, чтобы удержать)</div>
+<div class="cards-row" id="poker-cards"></div>
+</div>
+<div class="chip-bar" id="poker-chip-bar"></div>
+<p style="font-size:13px;color:#fef08a;" id="poker-result">Ставка: 10 фишек. Собери пару, стрит, флеш или каре.</p>
+<div class="btn-row">
+<button class="btn gold" id="poker-deal">Раздать (-10)</button>
+<button class="btn" id="close-poker">Встать из-за стола</button>
+</div>
+</div>
+</div>
+​<script>
+const errBox = document.getElementById('err-box');
+function showError(msg) { errBox.style.display = 'block'; errBox.textContent = 'Ошибка: ' + msg; }
+window.addEventListener('error', e => showError(e.message || 'script error'));
+window.addEventListener('unhandledrejection', e => showError(String(e.reason || 'promise error')));
+</script>
+​<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+​const LANE_LEN = 18.29, LANE_W = 1.07, APPROACH_LEN = 4.6;
+const LANE_Z_START = -2.0, LANE_Z_END = LANE_Z_START - LANE_LEN;
+const PIN_DECK_Z = LANE_Z_END + 0.9, BALL_R = 0.108, LANE_XS = [-5.6, -2.8, 0.0, 2.8, 5.6];
+const HALL_W = 26;
+const CASINO_X = 46, CASINO_Z = 2;
+const CINEMA_X = 0, CINEMA_Z = -68, CINEMA_W = 20, CINEMA_L = 36;
+const CINEMA_STREAM_URL = 'https://o11.anwap.be/ohls/2dpG2qsUD8rplH2PsCV9uQ/1798137776/Mstiteli_Doktor_Dum-49330_(anwap.org).m3u8';
+​const BALL_PALETTE = [
+0x111318, 0xf8fafc, 0x1d3557, 0xfacc15, 0x16a34a,
+0xec4899, 0x38bdf8, 0x7c3aed, 0xf97316, 0x991b1b
+];
+​function pickRandomBallColor() {
+return BALL_PALETTE[Math.floor(Math.random() * BALL_PALETTE.length)];
+}
+​function createBowlingBallMesh(color) {
+const g = new THREE.Group();
+const isDark = color === 0x111318 || color === 0x1d3557 || color === 0x991b1b;
+const shellMat = new THREE.MeshStandardMaterial({
+color,
+roughness: isDark ? 0.18 : 0.14,
+metalness: isDark ? 0.36 : 0.22
+});
+const shell = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 24, 18), shellMat);
+shell.castShadow = true;
+g.add(shell);
+​const holeMat = new THREE.MeshStandardMaterial({ color: 0x05070d, roughness: 0.95, metalness: 0.05 });
+const rimMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6, metalness: 0.2 });
+const holes = [
+{ x: 0, y: BALL_R * 0.96, z: 0.032, r: 0.017 },
+{ x: -0.025, y: BALL_R * 0.95, z: -0.022, r: 0.013 },
+{ x: 0.022, y: BALL_R * 0.95, z: -0.022, r: 0.013 }
+];
+for (const h of holes) {
+const rim = new THREE.Mesh(new THREE.CylinderGeometry(h.r * 1.18, h.r * 1.05, 0.012, 12), rimMat);
+rim.position.set(h.x, h.y - 0.002, h.z);
+const hole = new THREE.Mesh(new THREE.CylinderGeometry(h.r, h.r * 0.85, 0.022, 12), holeMat);
+hole.position.set(h.x, h.y - 0.006, h.z);
+g.add(rim, hole);
+}
+g.rotation.set(0.52, 0.25, -0.35);
+return g;
+}
+​let currentRoom = 'bowling';
+let chips = Number(localStorage.getItem('bowl_chips') || 500);
+const wonLaneBonus = new Set();
+​function makeWoodLaneTex() {
+const c = document.createElement('canvas'); c.width = 256; c.height = 1024;
+const ctx = c.getContext('2d');
+for (let i = 0; i < 39; i++) {
+ctx.fillStyle = i % 2 === 0 ? '#c89b63' : '#be8f56';
+ctx.fillRect(i * (256 / 39), 0, 256 / 39 + 0.5, 1024);
+}
+ctx.fillStyle = '#dc2626'; ctx.fillRect(0, 998, 256, 10);
+const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; return tex;
+}
+​function makeCarpetTex(base = '#18142b') {
+const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+const ctx = c.getContext('2d'); ctx.fillStyle = base; ctx.fillRect(0, 0, 512, 512);
+for (let i = 0; i < 420; i++) {
+ctx.fillStyle = i % 3 === 0 ? 'rgba(236,72,153,0.22)' : i % 3 === 1 ? 'rgba(56,189,248,0.2)' : 'rgba(250,204,21,0.16)';
+ctx.fillRect(Math.random() * 512, Math.random() * 512, 4 + Math.random() * 14, 2 + Math.random() * 6);
+}
+const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(8, 8);
+tex.colorSpace = THREE.SRGBColorSpace; return tex;
+}
+​function makeSignTex(text, color = '#fde68a', bg = '#12081a') {
+const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+const ctx = c.getContext('2d'); ctx.fillStyle = bg; ctx.fillRect(0, 0, 512, 128);
+ctx.strokeStyle = color; ctx.lineWidth = 6; ctx.strokeRect(6, 6, 500, 116);
+ctx.fillStyle = color; ctx.font = 'bold 46px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+ctx.fillText(text, 256, 66);
+const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; return tex;
+}
+​const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x090d1c);
+scene.fog = new THREE.FogExp2(0x090d1c, 0.011);
+​const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.08, 160);
+camera.position.set(0, 1.65, 6.2);
+​const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.14;
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+​scene.add(new THREE.AmbientLight(0x8fa3d4, 0.74));
+const clubWarm = new THREE.PointLight(0xffb86c, 18, 26, 1.2); clubWarm.position.set(0, 4.4, 3.5); scene.add(clubWarm);
+const neonPink = new THREE.PointLight(0xf472b6, 18, 24, 1.2); neonPink.position.set(10.2, 3.1, 3.0); scene.add(neonPink);
+const neonBlue = new THREE.PointLight(0x38bdf8, 20, 28, 1.2); neonBlue.position.set(0, 3.8, -10.5); scene.add(neonBlue);
+​const snowGround = new THREE.Mesh(new THREE.BoxGeometry(92, 0.3, 60), new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.95 }));
+snowGround.position.set(0, -0.25, 22); scene.add(snowGround);
+for (const lx of [-20, -10, 0, 10, 20]) {
+const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 5.4, 8), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+pole.position.set(lx, 2.5, 16.5); scene.add(pole);
+const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+bulb.position.set(lx, 5.2, 16.5); scene.add(bulb);
+const lampLight = new THREE.PointLight(0xffdf9e, 26, 20, 1.3); lampLight.position.set(lx, 4.8, 16.5); scene.add(lampLight);
+}
+​const SNOW_COUNT = 550, snowPositions = new Float32Array(SNOW_COUNT * 3);
+for (let i = 0; i < SNOW_COUNT; i++) {
+snowPositions[i * 3] = (Math.random() - 0.5) * 44;
+snowPositions[i * 3 + 1] = Math.random() * 11;
+snowPositions[i * 3 + 2] = 10.2 + Math.random() * 16;
+}
+const snowGeo = new THREE.BufferGeometry();
+snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
+scene.add(new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: 0xf8fafc, size: 0.16, transparent: true, opacity: 0.88 })));
+​const carpetMat = new THREE.MeshStandardMaterial({ map: makeCarpetTex('#18142b'), roughness: 0.92 });
+const wallMat = new THREE.MeshStandardMaterial({ color: 0x1a172c, roughness: 0.85 });
+const frameMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.5 });
+const woodLaneMat = new THREE.MeshStandardMaterial({ map: makeWoodLaneTex(), roughness: 0.22, metalness: 0.08 });
+const gutterMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.4, metalness: 0.5 });
+​const floor = new THREE.Mesh(new THREE.BoxGeometry(HALL_W, 0.2, 32.5), carpetMat); floor.position.set(0, -0.1, -6.2); floor.receiveShadow = true; scene.add(floor);
+const ceil = new THREE.Mesh(new THREE.BoxGeometry(HALL_W, 0.2, 32.5), new THREE.MeshStandardMaterial({ color: 0x12101d, roughness: 0.9 })); ceil.position.set(0, 4.8, -6.2); scene.add(ceil);
+​const addWall = (w, h, d, x, y, z, m = wallMat) => {
+const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); mesh.position.set(x, y, z); scene.add(mesh); return mesh;
+};
+addWall(HALL_W, 4.8, 0.32, 0, 2.4, -22.2);
+addWall(0.32, 4.8, 32.5, -HALL_W / 2, 2.4, -6.2);
+​const clickableObjects = [];
+​const cinemaDoor = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.05, 2.3), new THREE.MeshStandardMaterial({ color: 0x3b1228, roughness: 0.4, metalness: 0.2 }));
+cinemaDoor.position.set(-HALL_W / 2 + 0.14, 1.52, -6.8); cinemaDoor.userData = { interactType: 'to_cinema' };
+scene.add(cinemaDoor); clickableObjects.push(cinemaDoor);
+const cinemaDoorSign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.65), new THREE.MeshBasicMaterial({ map: makeSignTex('🎬 КИНОТЕАТР', '#fbcfe8', '#1a0918') }));
+cinemaDoorSign.position.set(-HALL_W / 2 + 0.34, 3.55, -6.8); cinemaDoorSign.rotation.y = Math.PI / 2; scene.add(cinemaDoorSign);
+​addWall(0.32, 4.8, 32.5, HALL_W / 2, 2.4, -6.2);
+const casinoDoor = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.0, 2.2), new THREE.MeshStandardMaterial({ color: 0x5c2d16, roughness: 0.4 }));
+casinoDoor.position.set(HALL_W / 2 - 0.14, 1.5, -6.8); casinoDoor.userData = { interactType: 'to_casino' };
+scene.add(casinoDoor); clickableObjects.push(casinoDoor);
+const casinoDoorSign = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 0.65), new THREE.MeshBasicMaterial({ map: makeSignTex('🎰 КАЗИНО', '#fde68a', '#1c0e12') }));
+casinoDoorSign.position.set(HALL_W / 2 - 0.32, 3.55, -6.8); casinoDoorSign.rotation.y = -Math.PI / 2; scene.add(casinoDoorSign);
+​const glassLineMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false });
+addWall(HALL_W, 1.05, 0.32, 0, 0.525, 9.6);
+addWall(HALL_W, 1.55, 0.32, 0, 4.025, 9.6);
+addWall(1.7, 2.2, 0.32, -HALL_W / 2 + 0.85, 2.15, 9.6);
+addWall(1.7, 2.2, 0.32, HALL_W / 2 - 0.85, 2.15, 9.6);
+for (const wx of [-9.4, -5.54, 5.54, 9.4]) {
+const pane = new THREE.Mesh(new THREE.PlaneGeometry(3.84, 2.2), glassLineMat);
+pane.position.set(wx, 2.15, 9.6);
+pane.renderOrder = 2;
+scene.add(pane);
+}
+for (const fx of [-11.3, -7.46, -1.58, 1.58, 7.46, 11.3]) {
+addWall(0.08, 2.2, 0.18, fx, 2.15, 9.6, frameMat);
+}
+addWall(22.6, 0.08, 0.18, 0, 3.25, 9.6, frameMat);
+addWall(22.6, 0.08, 0.18, 0, 1.05, 9.6, frameMat);
+​const doorWoodMat = new THREE.MeshStandardMaterial({ color: 0x3b2316, roughness: 0.42, metalness: 0.15 });
+const handleMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.25, metalness: 0.85 });
+const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(3.16, 3.16, 0.32), frameMat);
+doorFrame.position.set(0, 1.58, 9.6); scene.add(doorFrame);
+for (const dx of [-0.74, 0.74]) {
+const leaf = new THREE.Mesh(new THREE.BoxGeometry(1.48, 3.04, 0.24), doorWoodMat);
+leaf.position.set(dx, 1.52, 9.6); leaf.userData = { interactType: 'exit_street' };
+scene.add(leaf); clickableObjects.push(leaf);
+const panel = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.2, 0.28), new THREE.MeshStandardMaterial({ color: 0x29170f, roughness: 0.5 }));
+panel.position.set(dx, 1.15, 9.6); panel.userData = { interactType: 'exit_street' };
+scene.add(panel); clickableObjects.push(panel);
+const handleIn = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.12), handleMat);
+handleIn.position.set(dx + (dx < 0 ? 0.58 : -0.58), 1.05, 9.42); scene.add(handleIn);
+const handleOut = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.12), handleMat);
+handleOut.position.set(dx + (dx < 0 ? 0.58 : -0.58), 1.05, 9.78); scene.add(handleOut);
+}
+const exitSignIn = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.56), new THREE.MeshBasicMaterial({ map: makeSignTex('ВЫХОД', '#bae6fd', '#0f172a') }));
+exitSignIn.position.set(0, 3.45, 9.42); exitSignIn.rotation.y = Math.PI; scene.add(exitSignIn);
+const exitSignOut = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.62), new THREE.MeshBasicMaterial({ map: makeSignTex('ВХОД', '#fde68a', '#1e1b4b') }));
+exitSignOut.position.set(0, 3.45, 9.78); scene.add(exitSignOut);
+​const neonMat1 = new THREE.MeshBasicMaterial({ color: 0xf472b6 });
+const neonMat2 = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+for (let z = -18; z <= 6; z += 6) {
+const strip = new THREE.Mesh(new THREE.BoxGeometry(19, 0.08, 0.14), z % 12 === 0 ? neonMat1 : neonMat2);
+strip.position.set(0, 4.65, z); scene.add(strip);
+}
+​function createHumanMesh(shirtColor, pantsColor, skinColor, hairColor) {
+const g = new THREE.Group();
+const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.72 });
+const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.78 });
+const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.88 });
+const hairMat = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.85 });
+const shoeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.82 });
+​function makeLeg(x) {
+const hip = new THREE.Group(); hip.position.set(x, 0.84, 0);
+const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.072, 0.42, 10), pantsMat); thigh.position.y = -0.21; hip.add(thigh);
+const knee = new THREE.Group(); knee.position.set(0, -0.42, 0);
+const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.056, 0.42, 10), pantsMat); shin.position.y = -0.21;
+const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.2), shoeMat); shoe.position.set(0, -0.42, 0.05);
+knee.add(shin, shoe); hip.add(knee);
+return { hip, knee };
+}
+const legL = makeLeg(-0.11), legR = makeLeg(0.11);
+const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.165, 0.16, 12), pantsMat); pelvis.position.set(0, 0.88, 0);
+const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.17, 0.56, 12), shirtMat); torso.position.set(0, 1.22, 0);
+const armGeo = new THREE.CylinderGeometry(0.055, 0.048, 0.52, 8);
+const armL = new THREE.Mesh(armGeo, shirtMat); armL.position.set(-0.28, 1.18, 0); armL.rotation.z = 0.08;
+const armR = new THREE.Mesh(armGeo, shirtMat); armR.position.set(0.28, 1.18, 0); armR.rotation.z = -0.08;
+const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.1, 10), skinMat); neck.position.set(0, 1.54, 0);
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 14), skinMat); head.scale.set(0.92, 1.08, 0.96); head.position.set(0, 1.71, 0);
+const hair = new THREE.Mesh(new THREE.SphereGeometry(0.152, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat); hair.position.set(0, 1.73, -0.01);
+g.add(legL.hip, legR.hip, pelvis, torso, armL, armR, neck, head, hair);
+g.userData.parts = { legL: legL.hip, legR: legR.hip, kneeL: legL.knee, kneeR: legR.knee, armL, armR };
+return g;
+}
+​function seatHumanOnChair(human, x, y, z, rotY, yOffset = -0.34) {
+human.position.set(x, y + yOffset, z); human.rotation.y = rotY;
+const p = human.userData.parts;
+p.legL.rotation.x = -Math.PI / 2; p.legR.rotation.x = -Math.PI / 2;
+p.kneeL.rotation.x = Math.PI / 2; p.kneeR.rotation.x = Math.PI / 2;
+}
+​function createChair(x, z, rotY) {
+const ch = new THREE.Group();
+const mat = new THREE.MeshStandardMaterial({ color: 0x3b261b, roughness: 0.6 });
+const legMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, metalness: 0.5 });
+const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.46), mat); seat.position.y = 0.46;
+const back = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.5, 0.06), mat); back.position.set(0, 0.72, -0.2);
+ch.add(seat, back);
+for (const lx of [-0.19, 0.19]) for (const lz of [-0.19, 0.19]) {
+const l = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.02, 0.46, 6), legMat); l.position.set(lx, 0.23, lz); ch.add(l);
+}
+ch.position.set(x, 0, z); ch.rotation.y = rotY; scene.add(ch);
+}
+​// ==================== КИНОТЕАТР ====================
+const cinemaFloorMat = new THREE.MeshStandardMaterial({ color: 0x160d14, roughness: 0.95 });
+const cinemaWallMat = new THREE.MeshStandardMaterial({ color: 0x14101d, roughness: 0.92 });
+const cinemaSeatMat = new THREE.MeshStandardMaterial({ color: 0x7a1722, roughness: 0.76 });
+const cinemaFrameMat = new THREE.MeshStandardMaterial({ color: 0x0d101a, roughness: 0.55, metalness: 0.3 });
+​const cFrontZ = CINEMA_Z - CINEMA_L / 2;
+const cBackZ = CINEMA_Z + CINEMA_L / 2;
+​// Приглушённый свет: основной поток идёт со стороны экрана вглубь зала, спины зрителей остаются тёмными
+const cinemaHemi = new THREE.HemisphereLight(0x6e86c4, 0x140c12, 0.22);
+scene.add(cinemaHemi);
+​const screenGlow = new THREE.PointLight(0x93c5fd, 24, 46, 1.25);
+screenGlow.position.set(CINEMA_X, 5.4, cFrontZ + 4.2);
+scene.add(screenGlow);
+​const screenSpot = new THREE.SpotLight(0xdbeafe, 65, 48, Math.PI * 0.42, 0.65, 1.2);
+screenSpot.position.set(CINEMA_X, 5.8, cFrontZ + 2.4);
+screenSpot.target.position.set(CINEMA_X, 3.8, cBackZ - 4.0);
+scene.add(screenSpot, screenSpot.target);
+​const stepLightMat = new THREE.MeshBasicMaterial({ color: 0xfde68a });
+for (const aisleX of [-2.0, 2.0]) {
+for (let r = 0; r < 8; r++) {
+const stepLamp = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.14), stepLightMat);
+stepLamp.position.set(CINEMA_X + aisleX, r * 0.68 + 0.18, cFrontZ + 10.5 + r * 2.65);
+scene.add(stepLamp);
+}
+}
+​const slopeGeo = new THREE.PlaneGeometry(CINEMA_W, CINEMA_L);
+const slopeFloor = new THREE.Mesh(slopeGeo, cinemaFloorMat);
+slopeFloor.rotation.x = -Math.PI / 2 + 0.24;
+slopeFloor.position.set(CINEMA_X, 2.55, CINEMA_Z);
+scene.add(slopeFloor);
+​const cinemaCeil = new THREE.Mesh(new THREE.BoxGeometry(CINEMA_W, 0.2, CINEMA_L), cinemaWallMat);
+cinemaCeil.position.set(CINEMA_X, 11.4, CINEMA_Z); scene.add(cinemaCeil);
+​addWall(CINEMA_W, 12.0, 0.4, CINEMA_X, 5.8, cFrontZ, cinemaWallMat);
+addWall(CINEMA_W, 12.0, 0.4, CINEMA_X, 5.8, cBackZ, cinemaWallMat);
+addWall(0.4, 12.0, CINEMA_L, CINEMA_X - CINEMA_W / 2, 5.8, CINEMA_Z, cinemaWallMat);
+addWall(0.4, 12.0, CINEMA_L, CINEMA_X + CINEMA_W / 2, 5.8, CINEMA_Z, cinemaWallMat);
+​const cinemaFrame = document.getElementById('cinema-frame');
+const cinemaVideo = document.getElementById('cinema-video');
+const cinemaSeekBar = document.getElementById('cinema-seek-bar');
+const cinemaSeekRange = document.getElementById('cinema-seek-range');
+const cinemaSeekTime = document.getElementById('cinema-seek-time');
+const cinemaPlayBtn = document.getElementById('cinema-play-btn');
+​const cinemaVideoTex = new THREE.VideoTexture(cinemaVideo);
+cinemaVideoTex.colorSpace = THREE.SRGBColorSpace;
+cinemaVideoTex.minFilter = THREE.LinearFilter;
+cinemaVideoTex.magFilter = THREE.LinearFilter;
+​const SCREEN_W = 16.4, SCREEN_H = 8.2, SCREEN_Y = 5.6, SCREEN_Z = cFrontZ + 0.55;
+const screenBorder = new THREE.Mesh(new THREE.BoxGeometry(SCREEN_W + 0.55, SCREEN_H + 0.55, 0.22), cinemaFrameMat);
+screenBorder.position.set(CINEMA_X, SCREEN_Y, SCREEN_Z - 0.14);
+scene.add(screenBorder);
+​const screenMat = new THREE.MeshBasicMaterial({ map: cinemaVideoTex, color: 0xffffff, toneMapped: false });
+const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN_W, SCREEN_H), screenMat);
+screenMesh.position.set(CINEMA_X, SCREEN_Y, SCREEN_Z + 0.02);
+screenMesh.userData = { interactType: 'cinema_screen' };
+scene.add(screenMesh); clickableObjects.push(screenMesh);
+​const cinemaExitDoor = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.2, 0.26), doorWoodMat);
+cinemaExitDoor.position.set(CINEMA_X, 5.4, cBackZ - 0.35);
+cinemaExitDoor.userData = { interactType: 'exit_cinema' };
+scene.add(cinemaExitDoor); clickableObjects.push(cinemaExitDoor);
+const cinemaExitSign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.65), new THREE.MeshBasicMaterial({ map: makeSignTex('🎳 В БОУЛИНГ', '#38bdf8', '#0c1222') }));
+cinemaExitSign.position.set(CINEMA_X, 7.45, cBackZ - 0.42);
+cinemaExitSign.rotation.y = Math.PI;
+scene.add(cinemaExitSign);
+​const cinemaSeats = [];
+const cinemaViewers = [];
+const viewerColors = [0x38bdf8, 0xf472b6, 0xfacc15, 0x22c55e, 0xa855f7, 0xf97316, 0x64748b, 0xec4899];
+const rowCols = [-6.8, -5.4, -4.0, -2.6, -1.2, 1.2, 2.6, 4.0, 5.4, 6.8];
+​for (let r = 0; r < 8; r++) {
+const rz = cFrontZ + 10.5 + r * 2.65;
+const tierY = r * 0.68;
+const riser = new THREE.Mesh(new THREE.BoxGeometry(CINEMA_W - 1.2, tierY + 0.2, 2.55), cinemaFloorMat);
+riser.position.set(CINEMA_X, (tierY + 0.2) / 2 - 0.05, rz);
+scene.add(riser);
+​for (let c = 0; c < rowCols.length; c++) {
+const sx = CINEMA_X + rowCols[c];
+const seatGroup = new THREE.Group();
+const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.14, 0.72), cinemaSeatMat);
+cushion.position.set(0, tierY + 0.52, 0);
+const backrest = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.96, 0.18), cinemaSeatMat);
+backrest.position.set(0, tierY + 0.98, 0.30);
+backrest.rotation.x = -0.14;
+const hitBox = new THREE.Mesh(new THREE.BoxGeometry(0.88, 1.25, 0.9), new THREE.MeshBasicMaterial({ visible: false }));
+hitBox.position.set(0, tierY + 0.76, 0.05);
+hitBox.userData = { interactType: 'cinema_seat', seatIdx: cinemaSeats.length };
+seatGroup.add(cushion, backrest, hitBox);
+seatGroup.position.set(sx, 0, rz);
+scene.add(seatGroup); clickableObjects.push(hitBox);
+​const occupied = (r === 2 && (c === 1 || c === 2 || c === 6)) ||
+(r === 3 && (c === 0 || c === 4 || c === 5 || c === 8)) ||
+(r === 4 && (c === 2 || c === 3 || c === 7)) ||
+(r === 5 && (c === 1 || c === 5 || c === 6));
+const seatRecord = { x: sx, y: tierY + 0.58, z: rz - 0.04, occupied };
+cinemaSeats.push(seatRecord);
+​if (occupied) {
+const viewer = createHumanMesh(
+viewerColors[(r * 5 + c) % viewerColors.length],
+0x111827,
+0xe8b990,
+0x1c1917
+);
+// Спина закрыта спинкой кресла, голова возвышается над спинкой
+seatHumanOnChair(viewer, sx, tierY + 0.66, rz + 0.06, Math.PI, -0.84);
+scene.add(viewer);
+cinemaViewers.push({ mesh: viewer, phase: r * 1.1 + c * 0.7 });
+}
+}
+}
+​let hlsInstance = null;
+let cinemaSeated = false;
+let musicPausedByCinema = false;
+​function fmtTime(sec) {
+if (!Number.isFinite(sec) || sec < 0) return '--:--';
+const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+return ${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')};
+}
+​function syncCinemaSeekUi() {
+const dur = Number.isFinite(cinemaVideo.duration) && cinemaVideo.duration > 0 ? cinemaVideo.duration : 0;
+const cur = cinemaVideo.currentTime || 0;
+cinemaSeekRange.max = dur > 0 ? String(Math.floor(dur)) : '100';
+if (!cinemaSeekRange.dataset.dragging) {
+cinemaSeekRange.value = String(Math.min(Number(cinemaSeekRange.max), Math.floor(cur)));
+}
+cinemaSeekTime.textContent = ${fmtTime(cur)} / ${dur > 0 ? fmtTime(dur) : '--:--'};
+cinemaPlayBtn.textContent = cinemaVideo.paused ? '▶' : '⏸';
+}
+​cinemaSeekRange.addEventListener('pointerdown', () => { cinemaSeekRange.dataset.dragging = '1'; });
+cinemaSeekRange.addEventListener('input', () => {
+const target = Number(cinemaSeekRange.value);
+try { cinemaVideo.currentTime = target; } catch {}
+syncCinemaSeekUi();
+});
+const endSeekDrag = () => { delete cinemaSeekRange.dataset.dragging; syncCinemaSeekUi(); };
+cinemaSeekRange.addEventListener('pointerup', endSeekDrag);
+cinemaSeekRange.addEventListener('change', endSeekDrag);
+​cinemaPlayBtn.onclick = () => {
+if (cinemaVideo.paused) cinemaVideo.play().catch(() => {});
+else cinemaVideo.pause();
+syncCinemaSeekUi();
+};
+const cinemaRewBtn = document.getElementById('cinema-rew-btn');
+const cinemaFwdBtn = document.getElementById('cinema-fwd-btn');
+cinemaRewBtn.onclick = () => { try { cinemaVideo.currentTime = Math.max(0, (cinemaVideo.currentTime || 0) - 10); } catch {} syncCinemaSeekUi(); };
+cinemaFwdBtn.onclick = () => { try { cinemaVideo.currentTime = (cinemaVideo.currentTime || 0) + 10; } catch {} syncCinemaSeekUi(); };
+document.getElementById('cinema-seek-close').onclick = () => { cinemaSeekBar.style.display = 'none'; };
+​cinemaVideo.addEventListener('timeupdate', syncCinemaSeekUi);
+cinemaVideo.addEventListener('loadedmetadata', syncCinemaSeekUi);
+​function seekAndPlayFrom16s() {
+try { cinemaVideo.currentTime = 16; } catch {}
+cinemaVideo.play().catch(() => {});
+syncCinemaSeekUi();
+}
+​function startCinemaStreamFrom16s() {
+cinemaVideo.muted = false;
+cinemaVideo.volume = Math.max(0, Math.min(1, masterVol));
+if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
+if (window.Hls && window.Hls.isSupported()) {
+hlsInstance = new window.Hls({ enableWorker: true });
+hlsInstance.loadSource(CINEMA_STREAM_URL);
+hlsInstance.attachMedia(cinemaVideo);
+hlsInstance.on(window.Hls.Events.MANIFEST_PARSED, seekAndPlayFrom16s);
+} else {
+cinemaVideo.src = CINEMA_STREAM_URL;
+cinemaVideo.addEventListener('loadedmetadata', seekAndPlayFrom16s, { once: true });
+}
+}
+​function stopCinemaStream() {
+cinemaSeekBar.style.display = 'none';
+if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
+try { cinemaVideo.pause(); cinemaVideo.removeAttribute('src'); cinemaVideo.load(); } catch {}
+}
+​function enterCinemaRoom() {
+currentRoom = 'cinema';
+inLaneMode = false;
+throwUI.style.display = 'none';
+document.getElementById('hud').style.display = 'none';
+document.getElementById('toast').style.display = 'none';
+cinemaSeated = false;
+​if (!muted) {
+musicPausedByCinema = true;
+muted = true;
+muteBtn.textContent = '🔇';
+muteBtn.classList.add('muted');
+}
+if ('speechSynthesis' in window) try { window.speechSynthesis.cancel(); } catch {}
+​camera.position.set(CINEMA_X, 6.2, cBackZ - 3.6);
+yaw = 0; pitch = 0.06;
+startCinemaStreamFrom16s();
+}
+​function exitCinemaRoom() {
+stopCinemaStream();
+cinemaSeated = false;
+document.getElementById('hud').style.display = 'flex';
+​if (musicPausedByCinema) {
+musicPausedByCinema = false;
+muted = masterVol === 0;
+muteBtn.textContent = muted ? '🔇' : '🔊';
+muteBtn.classList.toggle('muted', muted);
+}
+​currentRoom = 'bowling';
+camera.position.set(-HALL_W / 2 + 2.0, 1.65, -6.8);
+yaw = -Math.PI / 2; pitch = 0;
+updateHud();
+speakLine('Вы вернулись в боулинг.');
+}
+​function standUpFromCinemaSeat() {
+if (!cinemaSeated) return;
+cinemaSeated = false;
+camera.position.set(CINEMA_X, 6.2, cBackZ - 4.2);
+yaw = 0; pitch = 0.06;
+}
+​function computeBowlingGame(rolls) {
+const frames = [];
+let idx = 0, runningTotal = 0;
+for (let f = 0; f < 10; f++) {
+if (idx >= rolls.length) { frames.push({ r1: '', r2: '', r3: '', score: null }); continue; }
+const r1 = rolls[idx];
+if (f < 9) {
+if (r1 === 10) {
+const hasBonus = idx + 2 < rolls.length;
+const sc = hasBonus ? (runningTotal + 10 + rolls[idx + 1] + rolls[idx + 2]) : null;
+if (sc !== null) runningTotal = sc;
+frames.push({ r1: '', r2: 'X', r3: '', score: sc });
+idx += 1;
+} else {
+const hasR2 = idx + 1 < rolls.length;
+const r2 = hasR2 ? rolls[idx + 1] : null;
+const isSpare = hasR2 && (r1 + r2 === 10);
+let sc = null;
+if (isSpare) { if (idx + 2 < rolls.length) { sc = runningTotal + 10 + rolls[idx + 2]; runningTotal = sc; } }
+else if (hasR2) { sc = runningTotal + r1 + r2; runningTotal = sc; }
+frames.push({
+r1: r1 === 0 ? '-' : String(r1),
+r2: !hasR2 ? '' : (isSpare ? '/' : (r2 === 0 ? '-' : String(r2))),
+r3: '', score: sc
+});
+idx += hasR2 ? 2 : 1;
+}
+} else {
+const r2 = idx + 1 < rolls.length ? rolls[idx + 1] : null;
+const r3 = idx + 2 < rolls.length ? rolls[idx + 2] : null;
+const s1 = r1 === 10 ? 'X' : (r1 === 0 ? '-' : String(r1));
+let s2 = '', s3 = '', sc = null;
+if (r2 !== null) {
+if (r1 === 10) s2 = r2 === 10 ? 'X' : (r2 === 0 ? '-' : String(r2));
+else s2 = (r1 + r2 === 10) ? '/' : (r2 === 0 ? '-' : String(r2));
+}
+if (r3 !== null) {
+if (r2 !== null && (r1 === 10 && r2 < 10 && r2 + r3 === 10)) s3 = '/';
+else s3 = r3 === 10 ? 'X' : (r3 === 0 ? '-' : String(r3));
+}
+const needsThird = (r1 === 10) || (r2 !== null && r1 + r2 === 10);
+if (needsThird && r2 !== null && r3 !== null) { sc = runningTotal + r1 + r2 + r3; runningTotal = sc; }
+else if (!needsThird && r2 !== null) { sc = runningTotal + r1 + r2; runningTotal = sc; }
+frames.push({ r1: s1, r2: s2, r3: s3, score: sc });
+idx = rolls.length;
+}
+}
+return { frames, total: runningTotal };
+}
+​const lanes = [];
+let currentLaneIdx = 2;
+const DIFFICULTIES = [
+{ minPts: 2, maxPts: 5, strikeChance: 0.05 },
+{ minPts: 4, maxPts: 7, strikeChance: 0.15 },
+{ minPts: 6, maxPts: 9, strikeChance: 0.30 },
+{ minPts: 7, maxPts: 9, strikeChance: 0.42 },
+{ minPts: 8, maxPts: 10, strikeChance: 0.55 }
+];
+let laneDifficulties = DIFFICULTIES.slice().sort(() => Math.random() - 0.5);
+​function createPinMesh() {
+const g = new THREE.Group();
+const body = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.056, 0.34, 12), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 })); body.position.y = 0.17;
+const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.039, 0.041, 0.045, 12), new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.3 })); stripe.position.y = 0.26;
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 })); head.position.y = 0.36;
+g.add(body, stripe, head); return g;
+}
+​function createScoreboardCanvas() {
+const c = document.createElement('canvas'); c.width = 640; c.height = 192;
+const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+return { canvas: c, ctx: c.getContext('2d'), tex };
+}
+​function drawScoreboard(sb, title, rolls, frameNum, ballInFrame) {
+const { ctx } = sb;
+const calc = computeBowlingGame(rolls);
+ctx.fillStyle = '#090d1a'; ctx.fillRect(0, 0, 640, 192);
+ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 4; ctx.strokeRect(4, 4, 632, 184);
+ctx.fillStyle = '#f472b6'; ctx.font = 'bold 26px sans-serif'; ctx.fillText(title, 18, 36);
+ctx.fillStyle = '#fde68a'; ctx.font = 'bold 26px monospace'; ctx.fillText(TOTAL: ${calc.total}, 445, 36);
+ctx.fillStyle = '#94a3b8'; ctx.font = '15px sans-serif';
+ctx.fillText(FRAME ${frameNum}/10  •  BALL ${ballInFrame}, 18, 62);
+​const startX = 14, boxW = 58, tenthW = 80;
+for (let i = 0; i < 10; i++) {
+const bx = startX + i * boxW, w = i === 9 ? tenthW : boxW - 2, fr = calc.frames[i];
+ctx.strokeStyle = i === frameNum - 1 ? '#fde68a' : '#334155';
+ctx.lineWidth = i === frameNum - 1 ? 2.5 : 1.5;
+ctx.strokeRect(bx, 76, w, 96);
+ctx.fillStyle = '#94a3b8'; ctx.font = '11px sans-serif'; ctx.fillText(String(i + 1), bx + 5, 91);
+ctx.font = 'bold 17px monospace'; ctx.fillStyle = '#e2e8f0';
+if (i < 9) {
+ctx.strokeRect(bx + w - 24, 76, 24, 28);
+ctx.fillText(fr.r1, bx + w - 46, 97);
+ctx.fillStyle = fr.r2 === 'X' ? '#facc15' : (fr.r2 === '/' ? '#38bdf8' : '#e2e8f0');
+ctx.fillText(fr.r2, bx + w - 18, 97);
+} else {
+ctx.strokeRect(bx + w - 52, 76, 26, 28); ctx.strokeRect(bx + w - 26, 76, 26, 28);
+ctx.fillStyle = fr.r1 === 'X' ? '#facc15' : '#e2e8f0'; ctx.fillText(fr.r1, bx + 8, 97);
+ctx.fillStyle = (fr.r2 === 'X' || fr.r2 === '/') ? '#38bdf8' : '#e2e8f0'; ctx.fillText(fr.r2, bx + w - 46, 97);
+ctx.fillStyle = (fr.r3 === 'X' || fr.r3 === '/') ? '#facc15' : '#e2e8f0'; ctx.fillText(fr.r3, bx + w - 20, 97);
+}
+ctx.fillStyle = '#ffffff'; ctx.font = 'bold 22px monospace';
+ctx.fillText(fr.score !== null ? String(fr.score) : '', bx + 8, 152);
+}
+sb.tex.needsUpdate = true;
+}
+​function buildPinPositions(laneX) {
+const arr = [];
+for (let r = 0; r < 4; r++) for (let c = 0; c <= r; c++) arr.push({ x: laneX + (c - r / 2) * 0.305, z: PIN_DECK_Z - r * 0.27 });
+return arr;
+}
+​for (let i = 0; i < LANE_XS.length; i++) {
+const lx = LANE_XS[i];
+const deck = new THREE.Mesh(new THREE.BoxGeometry(LANE_W, 0.08, LANE_LEN), woodLaneMat); deck.position.set(lx, 0.04, (LANE_Z_START + LANE_Z_END) / 2); deck.receiveShadow = true; scene.add(deck);
+const approach = new THREE.Mesh(new THREE.BoxGeometry(LANE_W + 0.5, 0.08, APPROACH_LEN), new THREE.MeshStandardMaterial({ color: 0x9f7443, roughness: 0.4 })); approach.position.set(lx, 0.04, LANE_Z_START + APPROACH_LEN / 2); scene.add(approach);
+for (const side of [-1, 1]) {
+const g = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, LANE_LEN), gutterMat); g.position.set(lx + side * (LANE_W / 2 + 0.14), 0.015, (LANE_Z_START + LANE_Z_END) / 2); scene.add(g);
+}
+const mask = new THREE.Mesh(new THREE.BoxGeometry(LANE_W + 0.6, 1.35, 0.5), new THREE.MeshStandardMaterial({ color: 0x1e2236, roughness: 0.4, metalness: 0.4 })); mask.position.set(lx, 2.05, LANE_Z_END + 0.2); scene.add(mask);
+const pinSpot = new THREE.PointLight(0xffffff, 7.5, 6, 1.2); pinSpot.position.set(lx, 1.5, PIN_DECK_Z + 0.6); scene.add(pinSpot);
+​const rack = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.62, 1.35), new THREE.MeshStandardMaterial({ color: 0x26293d, roughness: 0.4, metalness: 0.5 })); rack.position.set(lx + 0.85, 0.31, LANE_Z_START + 1.1); scene.add(rack);
+const rackBalls = [];
+for (let b = 0; b < 3; b++) {
+const ballColor = pickRandomBallColor();
+const bm = createBowlingBallMesh(ballColor);
+const home = new THREE.Vector3(lx + 0.85, 0.72, LANE_Z_START + 0.65 + b * 0.42);
+bm.position.copy(home); bm.userData = { interactType: 'ball', laneIdx: i, home, color: ballColor };
+scene.add(bm); rackBalls.push(bm); clickableObjects.push(bm);
+}
+const sb = createScoreboardCanvas();
+const sbMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.45, 0.84), new THREE.MeshBasicMaterial({ map: sb.tex })); sbMesh.position.set(lx, 3.05, LANE_Z_START - 2.6); scene.add(sbMesh);
+drawScoreboard(sb, LANE ${i + 1}, [], 1, 1);
+​const pins = buildPinPositions(lx).map(p => {
+const m = createPinMesh(); m.position.set(p.x, 0.08, p.z); m.userData = { homeX: p.x, homeZ: p.z, down: false, vx: 0, vz: 0, vr: 0 }; scene.add(m); return m;
+});
+const rivalMesh = createHumanMesh([0xef4444, 0x22c55e, 0xa855f7, 0xf97316, 0x06b6d4][i], 0x1f2937, 0xe8b990, 0x291d16);
+rivalMesh.position.set(lx - 0.82, 0, LANE_Z_START + 2.0); rivalMesh.rotation.y = Math.PI; scene.add(rivalMesh);
+lanes.push({
+x: lx, pins, rackBalls, sb, rivalMesh,
+playerRolls: [], playerTotal: 0, rivalTotal: 0, frame: 1, ballInFrame: 1, firstRollPts: 0, gameOver: false
+});
+}
+​const barCounter = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.08, 6.8), new THREE.MeshStandardMaterial({ color: 0x3b2316, roughness: 0.4 })); barCounter.position.set(10.1, 0.54, 2.8); scene.add(barCounter);
+const barTop = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 7.0), new THREE.MeshStandardMaterial({ color: 0x1f120b, roughness: 0.25, metalness: 0.2 })); barTop.position.set(10.1, 1.12, 2.8); scene.add(barTop);
+const bartender = createHumanMesh(0x111827, 0x0f172a, 0xf1c27d, 0x1c1917); bartender.position.set(11.2, 0, 2.8); bartender.rotation.y = -Math.PI / 2; bartender.userData.interactType = 'bartender'; scene.add(bartender); clickableObjects.push(bartender);
+​const seatedDrinkers = [];
+const tableMat = new THREE.MeshStandardMaterial({ color: 0x2b1d16, roughness: 0.45 });
+const glassDrinkMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.2, transparent: true, opacity: 0.85 });
+[[-9.4, 7.6], [-5.5, 7.6], [5.5, 7.6], [9.4, 7.6]].forEach(([tx, tz], idx) => {
+const top = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.08, 16), tableMat); top.position.set(tx, 0.78, tz); scene.add(top);
+const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 0.76, 10), new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5 })); leg.position.set(tx, 0.38, tz); scene.add(leg);
+const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.14, 10), glassDrinkMat); cup.position.set(tx + 0.18, 0.89, tz - 0.12); scene.add(cup);
+createChair(tx - 0.74, tz, Math.PI / 2);
+const guest = createHumanMesh([0x38bdf8, 0xf472b6, 0x22c55e, 0xfacc15][idx], 0x1e293b, 0xedc49b, 0x291d16);
+seatHumanOnChair(guest, tx - 0.74, 0, tz, Math.PI / 2); scene.add(guest);
+seatedDrinkers.push({ guest, baseRotY: Math.PI / 2, phase: idx * 1.7, drinks: idx % 2 === 0 });
+});
+​const npcWalkers = [];
+for (let i = 0; i < 4; i++) {
+const npc = createHumanMesh([0x3b82f6, 0xa855f7, 0x10b981, 0xf59e0b][i], 0x1e293b, 0xedc49b, 0x3b2f2f);
+npc.position.set(-8 + i * 5.0, 0, 3.2 + (i % 2) * 1.1);
+npc.userData = { ...npc.userData, minX: -10.5, maxX: 8.5, dir: i % 2 === 0 ? 1 : -1, speed: 0.95 + (i % 2) * 0.25, phase: i * 1.3 };
+scene.add(npc); npcWalkers.push(npc);
+}
+​const casinoFloor = new THREE.Mesh(new THREE.BoxGeometry(20, 0.2, 20), new THREE.MeshStandardMaterial({ map: makeCarpetTex('#240d18'), roughness: 0.9 })); casinoFloor.position.set(CASINO_X, -0.1, CASINO_Z); scene.add(casinoFloor);
+const casinoCeil = new THREE.Mesh(new THREE.BoxGeometry(20, 0.2, 20), new THREE.MeshStandardMaterial({ color: 0x120a14, roughness: 0.9 })); casinoCeil.position.set(CASINO_X, 4.8, CASINO_Z); scene.add(casinoCeil);
+addWall(20, 4.8, 0.32, CASINO_X, 2.4, CASINO_Z - 10); addWall(20, 4.8, 0.32, CASINO_X, 2.4, CASINO_Z + 10);
+addWall(0.32, 4.8, 20, CASINO_X - 10, 2.4, CASINO_Z); addWall(0.32, 4.8, 20, CASINO_X + 10, 2.4, CASINO_Z);
+const cLight1 = new THREE.PointLight(0xfacc15, 22, 22, 1.2); cLight1.position.set(CASINO_X, 4.2, CASINO_Z); scene.add(cLight1);
+​const casinoBar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.05, 5.2), new THREE.MeshStandardMaterial({ color: 0x3b2316, roughness: 0.4 })); casinoBar.position.set(CASINO_X + 7.4, 0.52, CASINO_Z); scene.add(casinoBar);
+const casinoBartender = createHumanMesh(0x111827, 0x0f172a, 0xf1c27d, 0x1c1917); casinoBartender.position.set(CASINO_X + 8.3, 0, CASINO_Z); casinoBartender.rotation.y = -Math.PI / 2; casinoBartender.userData.interactType = 'bartender'; scene.add(casinoBartender); clickableObjects.push(casinoBartender);
+​const doorToBowling = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.04, 2.2), new THREE.MeshStandardMaterial({ color: 0x3b2419, roughness: 0.45 }));
+doorToBowling.position.set(CASINO_X - 9.85, 1.52, CASINO_Z); doorToBowling.userData = { interactType: 'to_bowling' }; scene.add(doorToBowling); clickableObjects.push(doorToBowling);
+const signToBowling = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 0.6), new THREE.MeshBasicMaterial({ map: makeSignTex('🎳 БОУЛИНГ', '#38bdf8', '#0c1222') }));
+signToBowling.position.set(CASINO_X - 9.68, 3.45, CASINO_Z); signToBowling.rotation.y = Math.PI / 2; scene.add(signToBowling);
+​const roulTable = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.9, 1.8), new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.6 })); roulTable.position.set(CASINO_X - 3.6, 0.45, CASINO_Z - 2.2); roulTable.userData = { interactType: 'roulette' }; scene.add(roulTable); clickableObjects.push(roulTable);
+const roulWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.72, 0.18, 20), new THREE.MeshStandardMaterial({ color: 0x991b1b, metalness: 0.35 })); roulWheel.position.set(CASINO_X - 4.3, 0.98, CASINO_Z - 2.2); roulWheel.userData = { interactType: 'roulette' }; scene.add(roulWheel); clickableObjects.push(roulWheel);
+const roulSign = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.55), new THREE.MeshBasicMaterial({ map: makeSignTex('РУЛЕТКА', '#fde68a', '#180c0f') })); roulSign.position.set(CASINO_X - 3.6, 2.35, CASINO_Z - 2.2); scene.add(roulSign);
+​const pokerTable = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.45, 0.88, 18), new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.6 })); pokerTable.position.set(CASINO_X + 2.6, 0.44, CASINO_Z - 2.0); pokerTable.userData = { interactType: 'poker' }; scene.add(pokerTable); clickableObjects.push(pokerTable);
+const pokerSign = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.55), new THREE.MeshBasicMaterial({ map: makeSignTex('ПОКЕР', '#fde68a', '#180c0f') })); pokerSign.position.set(CASINO_X + 2.6, 2.35, CASINO_Z - 2.0); scene.add(pokerSign);
+​[[CASINO_X + 2.6 - 1.9, CASINO_Z - 2.0, Math.PI / 2, 0xf472b6], [CASINO_X + 2.6 + 1.9, CASINO_Z - 2.0, -Math.PI / 2, 0x38bdf8], [CASINO_X - 3.6, CASINO_Z - 0.8, Math.PI, 0xfacc15]].forEach(([sx, sz, ry, col], idx) => {
+createChair(sx, sz, ry); const h = createHumanMesh(col, 0x1e293b, 0xedc49b, 0x291d16); seatHumanOnChair(h, sx, 0, sz, ry); scene.add(h);
+seatedDrinkers.push({ guest: h, baseRotY: ry, phase: idx * 2.1, drinks: true });
+});
+​for (let i = 0; i < 3; i++) {
+const mx = CASINO_X - 2.6 + i * 2.6, mz = CASINO_Z - 8.2;
+const cab = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.95, 0.9), new THREE.MeshStandardMaterial({ color: 0x312e81, roughness: 0.35, metalness: 0.4 })); cab.position.set(mx, 0.98, mz); cab.userData = { interactType: 'slot' }; scene.add(cab); clickableObjects.push(cab);
+const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.82, 0.56), new THREE.MeshBasicMaterial({ map: makeSignTex('7️⃣7️⃣7️⃣', '#fde68a', '#1e1b4b') })); screen.position.set(mx, 1.35, mz + 0.46); screen.userData = { interactType: 'slot' }; scene.add(screen); clickableObjects.push(screen);
+}
+​const casinoWalkers = [];
+for (let i = 0; i < 3; i++) {
+const npc = createHumanMesh([0xec4899, 0x22c55e, 0xf59e0b][i], 0x111827, 0xedc49b, 0x1c1917);
+npc.position.set(CASINO_X - 5 + i * 4.5, 0, CASINO_Z + 3.2 + (i % 2) * 1.4);
+npc.userData = { ...npc.userData, minX: CASINO_X - 7.5, maxX: CASINO_X + 7.5, dir: i % 2 === 0 ? 1 : -1, speed: 1.0, phase: i * 1.9 };
+scene.add(npc); casinoWalkers.push(npc);
+}
+​let audioCtx = null, musicTrackIdx = 0, musicInterval = null, muted = false, masterVol = 0.7;
+let partyTimer = 0, nextPartyThreshold = 500;
+let bestScore = Number(localStorage.getItem('bowl_best_score') || 0);
+let totalAllTime = Number(localStorage.getItem('bowl_total_score') || 0);
+while (totalAllTime >= nextPartyThreshold) nextPartyThreshold += 500;
+const TRACK_NAMES = ['Клубный фанк', 'Неоновый чилл', 'Диско-ритм'];
+const muteBtn = document.getElementById('mute-btn'), volSlider = document.getElementById('vol-slider');
+​muteBtn.onclick = () => { muted = !muted; muteBtn.textContent = muted ? '🔇' : '🔊'; muteBtn.classList.toggle('muted', muted); if (muted && 'speechSynthesis' in window) try { window.speechSynthesis.cancel(); } catch {} };
+volSlider.oninput = () => {
+masterVol = Number(volSlider.value) / 100;
+cinemaVideo.volume = masterVol;
+if (currentRoom === 'cinema') return;
+if (masterVol === 0) { muted = true; muteBtn.textContent = '🔇'; muteBtn.classList.add('muted'); } else if (muted) { muted = false; muteBtn.textContent = '🔊'; muteBtn.classList.remove('muted'); }
+};
+​function initAudio() {
+if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+if (audioCtx.state === 'suspended') audioCtx.resume();
+if (!musicInterval) {
+const normalPatterns = [[110, 130.8, 146.8, 164.8], [98, 123.5, 146.8, 196], [130.8, 164.8, 196, 220]];
+const partyPatterns = [261.6, 329.6, 392.0, 523.2, 440.0, 392.0, 329.6, 392.0];
+let step = 0;
+musicInterval = setInterval(() => {
+if (currentRoom === 'cinema' || muted || masterVol <= 0.01 || !audioCtx || audioCtx.state !== 'running') return;
+const now = audioCtx.currentTime, isParty = partyTimer > 0;
+const freq = isParty ? partyPatterns[step % partyPatterns.length] : normalPatterns[musicTrackIdx][step % 4];
+const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+o.type = isParty ? 'sawtooth' : 'triangle'; o.frequency.value = freq;
+const peak = (isParty ? 0.085 : 0.07) * masterVol;
+g.gain.setValueAtTime(0.001, now); g.gain.linearRampToValueAtTime(peak, now + 0.02); g.gain.exponentialRampToValueAtTime(0.001, now + (isParty ? 0.22 : 0.36));
+o.connect(g).connect(audioCtx.destination); o.start(now); o.stop(now + 0.38);
+step++;
+if (!isParty && step % 32 === 0) { musicTrackIdx = (musicTrackIdx + 1) % normalPatterns.length; document.getElementById('music-pill').textContent = 🎵 ${TRACK_NAMES[musicTrackIdx]}; }
+}, 320);
+}
+}
+​function playRollSound() {
+if (currentRoom === 'cinema' || muted || !audioCtx) return;
+const now = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain();
+o.type = 'sine'; o.frequency.setValueAtTime(58, now); o.frequency.linearRampToValueAtTime(42, now + 1.2);
+g.gain.setValueAtTime(0.075 * masterVol, now); g.gain.exponentialRampToValueAtTime(0.001, now + 1.3);
+o.connect(g).connect(audioCtx.destination); o.start(now); o.stop(now + 1.35);
+}
+​function playBallTick() {
+if (currentRoom === 'cinema' || muted || !audioCtx) return;
+const now = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain();
+o.type = 'triangle'; o.frequency.setValueAtTime(980, now); o.frequency.exponentialRampToValueAtTime(420, now + 0.025);
+g.gain.setValueAtTime(0.06 * masterVol, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
+o.connect(g).connect(audioCtx.destination); o.start(now); o.stop(now + 0.035);
+}
+​function playPinStrikeSound(count) {
+if (currentRoom === 'cinema' || muted || !audioCtx) return;
+const now = audioCtx.currentTime;
+for (let i = 0; i < Math.min(8, Math.max(2, count)); i++) {
+const t = now + i * 0.035, o = audioCtx.createOscillator(), g = audioCtx.createGain();
+o.type = 'square'; o.frequency.setValueAtTime(260 + Math.random() * 520, t); o.frequency.exponentialRampToValueAtTime(85, t + 0.08);
+g.gain.setValueAtTime(0.095 * masterVol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 0.1);
+}
+}
+​let toastTimer = null;
+function showToast(text) {
+if (currentRoom === 'cinema') return;
+const el = document.getElementById('toast'); el.textContent = text; el.style.display = 'block'; clearTimeout(toastTimer); toastTimer = setTimeout(() => el.style.display = 'none', 2800);
+}
+function speakLine(text) {
+showToast(text);
+if (currentRoom === 'cinema' || muted || masterVol <= 0.01) return;
+if ('speechSynthesis' in window) try { const u = new SpeechSynthesisUtterance(text); u.lang = 'ru-RU'; u.volume = Math.min(1, 0.35 * masterVol); window.speechSynthesis.cancel(); window.speechSynthesis.speak(u); } catch {}
+}
+​const chipsPill = document.getElementById('chips-pill');
+function updateChips(delta) { chips = Math.max(0, chips + delta); localStorage.setItem('bowl_chips', String(chips)); chipsPill.textContent = Фишки: ${chips}; }
+​const roulModal = document.getElementById('roulette-modal'), slotModal = document.getElementById('slot-modal'), pokerModal = document.getElementById('poker-modal');
+function anyModalOpen() { return barModal.style.display === 'flex' || endModal.style.display === 'flex' || roulModal.style.display === 'flex' || slotModal.style.display === 'flex' || pokerModal.style.display === 'flex'; }
+​const CHIP_DENOMS = [5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+const BET_DENOMS_10_100 = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+let selectedChip = 5, roulBets = new Map(), roulSpinning = false, ballAngle = 0, ballRadius = 72;
+​const roulChipBar = document.getElementById('roul-chip-bar');
+CHIP_DENOMS.forEach(val => {
+const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'chip-pick' + (val === selectedChip ? ' active' : '');
+btn.textContent = String(val);
+btn.onclick = () => { selectedChip = val; roulChipBar.querySelectorAll('.chip-pick').forEach(b => b.classList.remove('active')); btn.classList.add('active'); };
+roulChipBar.appendChild(btn);
+});
+​function refreshBetBadges() {
+document.querySelectorAll('#roulette-modal .bet-cell').forEach(el => {
+const amt = roulBets.get(el.dataset.slot) || 0;
+const badge = el.querySelector('.bet-badge');
+if (badge) badge.textContent = amt > 0 ? String(amt) : '';
+el.classList.toggle('has-bet', amt > 0);
+});
+const totalBet = Array.from(roulBets.values()).reduce((a, b) => a + b, 0);
+document.getElementById('roul-spin-btn').textContent = totalBet > 0 ? Крутить шарик (ставка ${totalBet}) : 'Крутить шарик';
+}
+​function placeRoulBet(slotKey) {
+if (roulSpinning) return;
+if (chips < selectedChip) { document.getElementById('roul-result').textContent = Не хватает фишек для ставки ${selectedChip}.; return; }
+updateChips(-selectedChip); roulBets.set(slotKey, (roulBets.get(slotKey) || 0) + selectedChip); refreshBetBadges();
+}
+​document.getElementById('roul-clear-bets').onclick = () => {
+if (roulSpinning) return;
+const refund = Array.from(roulBets.values()).reduce((a, b) => a + b, 0);
+if (refund > 0) updateChips(refund);
+roulBets.clear(); refreshBetBadges(); document.getElementById('roul-result').textContent = 'Ставки сняты.';
+};
+​const WHEEL_ORDER = [0,32,15,19,4,21,2,25,17,34,6,27,13,36,11,30,8,23,10,5,24,16,33,1,20,14,31,9,22,18,29,7,28,12,35,3,26];
+const RED_NUMS = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
+​const roulCanvas = document.getElementById('roul-canvas'), roulCtx = roulCanvas.getContext('2d');
+function drawRouletteWheel() {
+const cx = 83, cy = 83, r = 79, step = (Math.PI * 2) / WHEEL_ORDER.length;
+roulCtx.clearRect(0, 0, 166, 166);
+for (let i = 0; i < WHEEL_ORDER.length; i++) {
+const n = WHEEL_ORDER[i], a0 = i * step - Math.PI / 2, a1 = a0 + step;
+roulCtx.beginPath(); roulCtx.moveTo(cx, cy); roulCtx.arc(cx, cy, r, a0, a1); roulCtx.closePath();
+roulCtx.fillStyle = n === 0 ? '#16a34a' : (RED_NUMS.has(n) ? '#dc2626' : '#111827');
+roulCtx.fill(); roulCtx.strokeStyle = '#fde047'; roulCtx.lineWidth = 1.6; roulCtx.stroke();
+roulCtx.save(); roulCtx.translate(cx, cy); roulCtx.rotate(a0 + step / 2);
+roulCtx.fillStyle = '#f8fafc'; roulCtx.font = 'bold 8.5px sans-serif'; roulCtx.textAlign = 'right'; roulCtx.fillText(String(n), r - 7, 3);
+roulCtx.restore();
+}
+roulCtx.beginPath(); roulCtx.arc(cx, cy, 40, 0, Math.PI * 2);
+roulCtx.fillStyle = '#1f2937'; roulCtx.fill(); roulCtx.strokeStyle = '#eab308'; roulCtx.lineWidth = 3; roulCtx.stroke();
+const bx = cx + Math.cos(ballAngle) * ballRadius, by = cy + Math.sin(ballAngle) * ballRadius;
+roulCtx.beginPath(); roulCtx.arc(bx, by, 6, 0, Math.PI * 2);
+roulCtx.fillStyle = '#ffffff'; roulCtx.fill(); roulCtx.strokeStyle = '#0f172a'; roulCtx.lineWidth = 1.2; roulCtx.stroke();
+}
+drawRouletteWheel();
+​const roulNumsGrid = document.getElementById('roul-nums-grid');
+for (let n = 1; n <= 36; n++) {
+const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'bet-cell ' + (RED_NUMS.has(n) ? 'red' : 'blk');
+btn.dataset.slot = num:${n}; btn.innerHTML = ${n}<span class="bet-badge"></span>;
+btn.onclick = () => placeRoulBet(num:${n}); roulNumsGrid.appendChild(btn);
+}
+document.getElementById('roul-bet-red').onclick = () => placeRoulBet('color:red');
+document.getElementById('roul-bet-blk').onclick = () => placeRoulBet('color:black');
+document.getElementById('roul-bet-0').onclick = () => placeRoulBet('num:0');
+refreshBetBadges();
+​document.getElementById('roul-spin-btn').onclick = () => {
+if (roulSpinning) return;
+const totalBet = Array.from(roulBets.values()).reduce((a, b) => a + b, 0);
+if (totalBet <= 0) { document.getElementById('roul-result').textContent = 'Сначала поставь фишки на один или несколько слотов.'; return; }
+initAudio(); roulSpinning = true;
+const turns = Math.random() < 0.5 ? 2 : 3, targetIdx = Math.floor(Math.random() * WHEEL_ORDER.length);
+const step = (Math.PI * 2) / WHEEL_ORDER.length, targetAngle = targetIdx * step - Math.PI / 2 + step * 0.5;
+const startAngle = ballAngle, deltaAngle = turns * Math.PI * 2 + ((targetAngle - startAngle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+const duration = 2200 + turns * 320, t0 = performance.now();
+let lastTickStep = 0;
+function stepBall(now) {
+const p = Math.min(1, (now - t0) / duration), eased = 1 - Math.pow(1 - p, 3);
+ballAngle = startAngle + deltaAngle * eased; ballRadius = 73 - eased * 17;
+const curStep = Math.floor((ballAngle - startAngle) / step);
+if (curStep > lastTickStep) { lastTickStep = curStep; playBallTick(); }
+drawRouletteWheel();
+if (p < 1) requestAnimationFrame(stepBall);
+else {
+roulSpinning = false;
+const n = WHEEL_ORDER[targetIdx], color = n === 0 ? 'green' : (RED_NUMS.has(n) ? 'red' : 'black');
+let payout = 0;
+roulBets.forEach((amt, key) => { if (key === num:${n}) payout += amt * 36; else if (key === color:${color}) payout += amt * 2; });
+if (payout > 0) { updateChips(payout); playPinStrikeSound(6); }
+roulBets.clear(); refreshBetBadges();
+document.getElementById('roul-result').textContent = Оборотов: ${turns}. Выпало ${n} (${color === 'green' ? 'Зеро' : color === 'red' ? 'Красное' : 'Чёрное'}).  + (payout ? Выигрыш: +${payout} фишек! : 'Мимо.');
+}
+}
+requestAnimationFrame(stepBall);
+};
+document.getElementById('close-roul').onclick = () => {
+if (roulSpinning) return;
+const refund = Array.from(roulBets.values()).reduce((a, b) => a + b, 0);
+if (refund > 0) { updateChips(refund); roulBets.clear(); refreshBetBadges(); }
+roulModal.style.display = 'none';
+};
+​let slotBet = 10;
+const slotChipBar = document.getElementById('slot-chip-bar');
+function syncSlotUi() {
+document.getElementById('slot-result').textContent = Ставка: ${slotBet} фишек;
+document.getElementById('slot-spin').textContent = Крутить (-${slotBet});
+}
+BET_DENOMS_10_100.forEach(val => {
+const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'chip-pick' + (val === slotBet ? ' active' : '');
+btn.textContent = String(val);
+btn.onclick = () => { slotBet = val; slotChipBar.querySelectorAll('.chip-pick').forEach(b => b.classList.remove('active')); btn.classList.add('active'); syncSlotUi(); };
+slotChipBar.appendChild(btn);
+});
+syncSlotUi();
+​const SLOT_SYMS = ['🍒', '🍋', '🔔', '💎', '7️⃣'];
+document.getElementById('slot-spin').onclick = () => {
+if (chips < slotBet) { document.getElementById('slot-result').textContent = Не хватает фишек (нужно ${slotBet}).; return; }
+updateChips(-slotBet);
+const r = [0, 1, 2].map(() => SLOT_SYMS[Math.floor(Math.random() * SLOT_SYMS.length)]);
+r.forEach((s, idx) => document.getElementById(reel-${idx}).textContent = s);
+const mult = slotBet / 10;
+if (r[0] === r[1] && r[1] === r[2]) { const win = (r[0] === '7️⃣' ? 160 : 72) * mult; updateChips(win); document.getElementById('slot-result').textContent = ДЖЕКПОТ! +${win} фишек!; playPinStrikeSound(8); }
+else if (r[0] === r[1] || r[1] === r[2] || r[0] === r[2]) { const win = 18 * mult; updateChips(win); document.getElementById('slot-result').textContent = Две совпали! +${win} фишек.; }
+else document.getElementById('slot-result').textContent = Ставка ${slotBet} — не повезло, крути ещё.;
+};
+document.getElementById('close-slot').onclick = () => slotModal.style.display = 'none';
+​let pokerBet = 10;
+const pokerChipBar = document.getElementById('poker-chip-bar');
+const SUITS = ['♠', '♥', '♦', '♣'], RANKS = ['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
+let pokerHand = [], pokerHeld = [false,false,false,false,false], pokerPhase = 'idle';
+function syncPokerUi() {
+if (pokerPhase === 'idle') {
+document.getElementById('poker-deal').textContent = Раздать (-${pokerBet});
+document.getElementById('poker-result').textContent = Ставка: ${pokerBet} фишек. Собери пару, тройку, фулл-хаус, каре или флеш.;
+}
+}
+BET_DENOMS_10_100.forEach(val => {
+const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'chip-pick' + (val === pokerBet ? ' active' : '');
+btn.textContent = String(val);
+btn.onclick = () => {
+if (pokerPhase === 'hold') return;
+pokerBet = val; pokerChipBar.querySelectorAll('.chip-pick').forEach(b => b.classList.remove('active')); btn.classList.add('active'); syncPokerUi();
+};
+pokerChipBar.appendChild(btn);
+});
+syncPokerUi();
+​function makeDeck() { const d = []; for (const s of SUITS) for (const r of RANKS) d.push({ s, r }); return d.sort(() => Math.random() - 0.5); }
+let pokerDeck = makeDeck();
+function renderPoker() {
+const box = document.getElementById('poker-cards'); box.innerHTML = '';
+pokerHand.forEach((c, i) => {
+const el = document.createElement('div');
+el.className = 'playing-card' + ((c.s === '♥' || c.s === '♦') ? ' red' : '') + (pokerHeld[i] ? ' held' : '');
+el.textContent = ${c.r}${c.s};
+el.onclick = () => { if (pokerPhase === 'hold') { pokerHeld[i] = !pokerHeld[i]; renderPoker(); } };
+box.appendChild(el);
+});
+}
+function evalPoker() {
+const mult = pokerBet / 10;
+const counts = {}; pokerHand.forEach(c => counts[c.r] = (counts[c.r] || 0) + 1);
+const vals = Object.values(counts).sort((a, b) => b - a);
+const isFlush = pokerHand.every(c => c.s === pokerHand[0].s);
+if (isFlush) return [52 * mult, Флеш! +${52 * mult} фишек!];
+if (vals[0] === 4) return [80 * mult, Каре! +${80 * mult} фишек!];
+if (vals[0] === 3 && vals[1] === 2) return [60 * mult, Фулл-хаус! +${60 * mult} фишек!];
+if (vals[0] === 3) return [32 * mult, Тройка! +${32 * mult} фишек!];
+if (vals[0] === 2 && vals[1] === 2) return [22 * mult, Две пары! +${22 * mult} фишек!];
+if (vals[0] === 2) return [13 * mult, Пара! +${13 * mult} фишек.];
+return [0, 'Старшая карта — мимо.'];
+}
+document.getElementById('poker-deal').onclick = () => {
+if (pokerPhase === 'idle') {
+if (chips < pokerBet) { document.getElementById('poker-result').textContent = Не хватает фишек (нужно ${pokerBet}).; return; }
+updateChips(-pokerBet); pokerDeck = makeDeck(); pokerHand = pokerDeck.splice(0, 5); pokerHeld = [false,false,false,false,false];
+pokerPhase = 'hold'; document.getElementById('poker-deal').textContent = 'Обменять карты';
+document.getElementById('poker-result').textContent = Ставка ${pokerBet}. Выбери карты для удержания и нажми «Обменять карты».;
+renderPoker();
+} else {
+for (let i = 0; i < 5; i++) if (!pokerHeld[i]) pokerHand[i] = pokerDeck.pop();
+const [win, msg] = evalPoker();
+if (win > 0) { updateChips(win); playPinStrikeSound(5); }
+document.getElementById('poker-result').textContent = msg;
+pokerPhase = 'idle'; syncPokerUi();
+renderPoker();
+}
+};
+document.getElementById('close-poker').onclick = () => pokerModal.style.display = 'none';
+​let playing = false, inLaneMode = false, ballRolling = false;
+let activeBall = null, ballVel = new THREE.Vector3(), ballSpinX = 0, returnAnim = null;
+let spinClicks = 0, spinShotActive = false;
+let effectType = null, effectTime = 0, rivalTimer = 11;
+let knockedThisThrow = 0;
+​const scorePill = document.getElementById('score-pill'), recordPill = document.getElementById('record-pill'), partyPill = document.getElementById('party-pill'), effectPill = document.getElementById('effect-pill');
+const throwUI = document.getElementById('throw-ui'), barModal = document.getElementById('bar-modal'), endModal = document.getElementById('end-modal');
+const spinBtn = document.getElementById('spin-toggle-btn');
+​spinBtn.onclick = () => {
+if (ballRolling) return;
+spinClicks++;
+if (spinClicks >= 2) { spinClicks = 2; spinShotActive = true; spinBtn.classList.add('spin-on'); spinBtn.textContent = '🌀 Кручёный ГОТОВ (2/2)'; }
+else { spinBtn.classList.remove('spin-on'); spinBtn.textContent = '🌀 Кручёный: 1/2'; }
+};
+​function currentLane() { return lanes[currentLaneIdx]; }
+function checkPartyTrigger() {
+if (totalAllTime >= nextPartyThreshold) {
+partyTimer = 60;
+while (totalAllTime >= nextPartyThreshold) nextPartyThreshold += 500;
+document.getElementById('music-pill').textContent = '🎉 Весёлый драйв';
+speakLine('Светомузыка включена!');
+}
+}
+​function updateHud() {
+const l = currentLane();
+if (l.playerTotal > bestScore) { bestScore = l.playerTotal; localStorage.setItem('bowl_best_score', String(bestScore)); }
+scorePill.textContent = currentRoom === 'casino'
+? 'Зал: Казино'
+: Вы: ${l.playerTotal} | Соперник: ${l.rivalTotal} | Фрейм ${l.frame}/10 (бр. ${l.ballInFrame});
+chipsPill.textContent = Фишки: ${chips};
+recordPill.textContent = Рекорд: ${bestScore} | Общий: ${totalAllTime};
+partyPill.style.display = partyTimer > 0 ? 'block' : 'none';
+if (effectType && effectTime > 0) { effectPill.style.display = 'block'; effectPill.className = 'pill ' + (effectType === 'drunk' ? 'drunk' : 'buff'); effectPill.textContent = effectType === 'drunk' ? Бурбон: шатает (${Math.ceil(effectTime)}с) : Эспрессо: точность + (${Math.ceil(effectTime)}с); } else effectPill.style.display = 'none';
+}
+​function resetPins(lane) {
+for (const p of lane.pins) {
+p.visible = true; p.userData.down = false; p.userData.vx = p.userData.vz = p.userData.vr = 0;
+p.position.set(p.userData.homeX, 0.08, p.userData.homeZ); p.rotation.set(0, 0, 0);
+}
+}
+​function resetRackBalls(lane) {
+for (const b of lane.rackBalls) {
+b.position.copy(b.userData.home);
+b.rotation.set(0.52, 0.25, -0.35);
+}
+}
+​function clearFallenPins(lane) {
+for (const p of lane.pins) { if (p.userData.down) p.visible = false; }
+}
+​function enterLaneMode(ball) {
+if (ballRolling || currentRoom !== 'bowling' || currentLane().gameOver) return;
+currentLaneIdx = ball.userData.laneIdx; inLaneMode = true; activeBall = ball;
+spinClicks = 0; spinShotActive = false; spinBtn.classList.remove('spin-on'); spinBtn.textContent = '🌀 Кручёный: 0/2';
+yaw = 0; pitch = -0.08;
+camera.position.set(LANE_XS[currentLaneIdx], 1.55, LANE_Z_START + 2.3);
+ball.position.set(LANE_XS[currentLaneIdx] + 0.16, 0.92, LANE_Z_START + 1.35);
+throwUI.style.display = 'flex'; updateHud();
+}
+​function leaveLaneMode() { inLaneMode = false; throwUI.style.display = 'none'; if (activeBall && !ballRolling) { activeBall.position.copy(activeBall.userData.home); activeBall.rotation.set(0.52, 0.25, -0.35); activeBall = null; } }
+document.getElementById('leave-lane-btn').onclick = leaveLaneMode;
+​function launchBall(speed, sideOffset) {
+if (!activeBall || ballRolling) return;
+ballRolling = true; knockedThisThrow = 0;
+let drift = sideOffset;
+if (effectType === 'drunk') drift += (Math.random() - 0.5) * 2.2;
+if (effectType === 'focus') drift *= 0.25;
+ballSpinX = 0;
+if (spinShotActive) {
+const luckyHook = Math.random() < 0.58;
+ballSpinX = luckyHook ? (Math.random() > 0.5 ? 1.55 : -1.55) : (Math.random() > 0.5 ? 3.4 : -3.4);
+speakLine(luckyHook ? 'Мощная подкрутка!' : 'Слишком сильно закрутил!');
+}
+spinClicks = 0; spinShotActive = false; spinBtn.classList.remove('spin-on'); spinBtn.textContent = '🌀 Кручёный: 0/2';
+activeBall.position.set(LANE_XS[currentLaneIdx], BALL_R + 0.08, LANE_Z_START + 0.35);
+ballVel.set(drift, 0, -speed); playRollSound();
+}
+​function openEndModal() {
+const l = currentLane(), won = l.playerTotal >= l.rivalTotal;
+l.gameOver = true;
+if (won && !wonLaneBonus.has(currentLaneIdx)) { wonLaneBonus.add(currentLaneIdx); updateChips(100); speakLine('Победа на дорожке! +100 фишек!'); }
+document.getElementById('end-title').textContent = won ? 'Победа! (+100 фишек)' : 'Соперник впереди';
+document.getElementById('end-score').textContent = Вы: ${l.playerTotal} — Соперник: ${l.rivalTotal};
+const grid = document.getElementById('lane-choices'); grid.innerHTML = '';
+for (let i = 0; i < lanes.length; i++) {
+if (i === currentLaneIdx) continue;
+const btn = document.createElement('button'); btn.className = 'btn'; btn.textContent = Дорожка ${i + 1};
+btn.onclick = () => {
+laneDifficulties = DIFFICULTIES.slice().sort(() => Math.random() - 0.5);
+currentLaneIdx = i; const nl = currentLane();
+nl.playerRolls = []; nl.playerTotal = 0; nl.rivalTotal = 0;
+nl.frame = 1; nl.ballInFrame = 1; nl.firstRollPts = 0; nl.gameOver = false;
+resetPins(nl); resetRackBalls(nl); drawScoreboard(nl.sb, LANE ${i + 1}, [], 1, 1);
+endModal.style.display = 'none'; camera.position.set(LANE_XS[i], 1.65, LANE_Z_START + 3.4); yaw = 0; pitch = 0; updateHud();
+};
+grid.appendChild(btn);
+}
+endModal.style.display = 'flex';
+}
+​function finishThrow() {
+const lane = currentLane();
+const hit = knockedThisThrow;
+if (hit > 0) playPinStrikeSound(hit);
+​lane.playerRolls.push(hit);
+totalAllTime += hit;
+localStorage.setItem('bowl_total_score', String(totalAllTime));
+checkPartyTrigger();
+​const ball = activeBall;
+const carpetX = LANE_XS[currentLaneIdx] + (LANE_W / 2 + 0.55);
+const minSpacing = BALL_R * 2 + 0.03;
+let targetZ = LANE_Z_START - 1.35;
+for (const other of lane.rackBalls) {
+if (other === ball) continue;
+if (Math.abs(other.position.x - carpetX) < BALL_R * 1.8 && Math.abs(other.position.z - targetZ) < minSpacing) {
+targetZ = Math.min(targetZ, other.position.z - minSpacing);
+}
+}
+const returnStart = new THREE.Vector3(carpetX, BALL_R + 0.01, LANE_Z_END + 1.4);
+const stopOnCarpet = new THREE.Vector3(carpetX, BALL_R + 0.01, targetZ);
+ball.position.copy(returnStart);
+returnAnim = { ball, from: returnStart, to: stopOnCarpet, t: 0 };
+​let message = '', shouldResetPins = false, finishGame = false;
+if (lane.frame < 10) {
+if (lane.ballInFrame === 1) {
+if (hit === 10) { message = 'Страйк! (X)'; shouldResetPins = true; lane.frame++; lane.ballInFrame = 1; lane.firstRollPts = 0; }
+else { message = hit === 0 ? 'Мимо! Остались все 10.' : Сбил ${hit}. Осталось ${10 - hit}.; lane.firstRollPts = hit; lane.ballInFrame = 2; clearFallenPins(lane); }
+} else {
+message = (lane.firstRollPts + hit === 10) ? 'Спэр! (/)' : (hit === 0 ? 'Мимо! (0)' : Добил ещё ${hit}.);
+shouldResetPins = true; lane.frame++; lane.ballInFrame = 1; lane.firstRollPts = 0;
+}
+} else {
+if (lane.ballInFrame === 1) {
+lane.firstRollPts = hit;
+if (hit === 10) { message = 'Страйк в 10-м! (+2 броска)'; shouldResetPins = true; lane.ballInFrame = 2; }
+else { message = hit === 0 ? 'Мимо!' : Сбил ${hit}. Осталось ${10 - hit}.; clearFallenPins(lane); lane.ballInFrame = 2; }
+} else if (lane.ballInFrame === 2) {
+if (lane.firstRollPts === 10) {
+if (hit === 10) { message = 'Ещё страйк! (+1 бросок)'; shouldResetPins = true; }
+else { message = hit === 0 ? 'Мимо!' : Сбил ${hit}.; clearFallenPins(lane); }
+lane.ballInFrame = 3;
+} else if (lane.firstRollPts + hit === 10) { message = 'Спэр в 10-м! (+1 бросок)'; shouldResetPins = true; lane.ballInFrame = 3; }
+else { message = hit === 0 ? 'Мимо! Партия окончена.' : Сбил ${hit}. Партия окончена.; finishGame = true; }
+} else {
+message = hit === 10 ? 'Финальный страйк!' : (hit === 0 ? 'Мимо! Конец игры.' : Финал: +${hit}.);
+finishGame = true;
+}
+}
+​const calc = computeBowlingGame(lane.playerRolls);
+lane.playerTotal = calc.total;
+drawScoreboard(lane.sb, LANE ${currentLaneIdx + 1}, lane.playerRolls, lane.frame, lane.ballInFrame);
+updateHud();
+​setTimeout(() => {
+if (shouldResetPins) resetPins(lane);
+speakLine(message);
+ballRolling = false; activeBall = null; inLaneMode = false; throwUI.style.display = 'none';
+if (finishGame) openEndModal();
+updateHud();
+}, 950);
+}
+​document.getElementById('drink-bourbon').onclick = () => { effectType = 'drunk'; effectTime = 25; barModal.style.display = 'none'; speakLine('Осторожнее с бурбоном!'); updateHud(); };
+document.getElementById('drink-espresso').onclick = () => { effectType = 'focus'; effectTime = 30; barModal.style.display = 'none'; speakLine('Эспрессо готов — точность выше!'); updateHud(); };
+document.getElementById('close-bar').onclick = () => barModal.style.display = 'none';
+​const raycaster = new THREE.Raycaster();
+function pickObjectAtClient(clientX, clientY) {
+const ndc = new THREE.Vector2((clientX / innerWidth) * 2 - 1, -(clientY / innerHeight) * 2 + 1);
+raycaster.setFromCamera(ndc, camera);
+const hits = raycaster.intersectObjects(clickableObjects, true);
+if (!hits.length) return null;
+let o = hits[0].object; while (o && !o.userData?.interactType) o = o.parent; return o;
+}
+​const keys = {}; let yaw = 0, pitch = 0;
+addEventListener('keydown', e => keys[e.code] = true); addEventListener('keyup', e => keys[e.code] = false);
+document.getElementById('start-door').onclick = () => { initAudio(); document.getElementById('start-overlay').style.display = 'none'; playing = true; updateHud(); speakLine('Добро пожаловать в боулинг клуб!'); };
+​let ptrId = null, startX = 0, startY = 0, startTime = 0, lastX = 0, lastY = 0, holdWalking = false;
+renderer.domElement.addEventListener('pointerdown', e => {
+if (!playing || anyModalOpen()) return;
+ptrId = e.pointerId; startX = lastX = e.clientX; startY = lastY = e.clientY; startTime = performance.now();
+holdWalking = false;
+});
+renderer.domElement.addEventListener('pointermove', e => {
+if (!playing || e.pointerId !== ptrId) return;
+const dx = e.clientX - lastX, dy = e.clientY - lastY;
+const yawSens = currentRoom === 'cinema' ? 0.0016 : 0.0038;
+if (!inLaneMode) { yaw -= dx * yawSens; pitch = Math.max(-1.05, Math.min(1.05, pitch - dy * 0.0038)); }
+lastX = e.clientX; lastY = e.clientY;
+});
+renderer.domElement.addEventListener('pointerup', e => {
+if (!playing || e.pointerId !== ptrId) return;
+const dtMs = Math.max(40, performance.now() - startTime), totalDy = startY - e.clientY, totalDx = e.clientX - startX;
+const wasHoldWalk = holdWalking;
+holdWalking = false;
+if (inLaneMode && !ballRolling && totalDy > 55) launchBall(Math.min(16.5, Math.max(6.2, (totalDy / dtMs) * 14)), Math.max(-2.2, Math.min(2.2, (totalDx / innerWidth) * 6.5)));
+else if (!inLaneMode && !wasHoldWalk && Math.hypot(totalDx, totalDy) < 22 && dtMs < 420) {
+const obj = pickObjectAtClient(e.clientX, e.clientY), t = obj?.userData.interactType;
+if (t === 'cinema_screen') {
+syncCinemaSeekUi();
+cinemaSeekBar.style.display = cinemaSeekBar.style.display === 'flex' ? 'none' : 'flex';
+}
+else if (t === 'ball') enterLaneMode(obj);
+else if (t === 'bartender') barModal.style.display = 'flex';
+else if (t === 'to_cinema') enterCinemaRoom();
+else if (t === 'exit_cinema') exitCinemaRoom();
+else if (t === 'cinema_seat') {
+const seat = cinemaSeats[obj.userData.seatIdx];
+if (seat && !seat.occupied) {
+cinemaSeated = true;
+camera.position.set(seat.x, seat.y + 1.52, seat.z + 0.08);
+yaw = 0; pitch = 0.08;
+}
+}
+else if (t === 'to_casino') { currentRoom = 'casino'; camera.position.set(CASINO_X, 1.65, CASINO_Z + 4.5); yaw = 0; pitch = 0; updateHud(); speakLine('Вы в казино!'); }
+else if (t === 'to_bowling') { currentRoom = 'bowling'; camera.position.set(HALL_W / 2 - 1.8, 1.65, -6.8); yaw = Math.PI / 2; pitch = 0; updateHud(); speakLine('Вы вернулись в боулинг.'); }
+else if (t === 'exit_street') { camera.position.set(0, 1.65, 13.5); yaw = Math.PI; pitch = 0; speakLine('Вы вышли на улицу — идёт снег.'); }
+else if (t === 'roulette') { refreshBetBadges(); roulModal.style.display = 'flex'; }
+else if (t === 'slot') { syncSlotUi(); slotModal.style.display = 'flex'; }
+else if (t === 'poker') { if (pokerPhase === 'idle') { pokerDeck = makeDeck(); pokerHand = pokerDeck.splice(0, 5); pokerHeld = [false,false,false,false,false]; syncPokerUi(); renderPoker(); } pokerModal.style.display = 'flex'; }
+}
+ptrId = null;
+});
+renderer.domElement.addEventListener('pointercancel', () => { ptrId = null; holdWalking = false; });
+​updateHud();
+let prev = performance.now();
+function loop(now) {
+requestAnimationFrame(loop);
+const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
+​const pos = snowGeo.attributes.position.array;
+for (let i = 0; i < SNOW_COUNT; i++) { pos[i * 3 + 1] -= dt * (1.8 + (i % 3) * 0.5); pos[i * 3] += Math.sin(now * 0.001 + i) * dt * 0.4; if (pos[i * 3 + 1] < 0) pos[i * 3 + 1] = 10.5; }
+snowGeo.attributes.position.needsUpdate = true;
+​if (currentRoom !== 'cinema' && partyTimer > 0) {
+partyTimer = Math.max(0, partyTimer - dt);
+const hue = (now * 0.0015) % 1; neonPink.color.setHSL(hue, 0.95, 0.58); neonBlue.color.setHSL((hue + 0.5) % 1, 0.95, 0.58); clubWarm.color.setHSL((hue + 0.25) % 1, 0.9, 0.6);
+if (partyTimer === 0) { neonPink.color.setHex(0xf472b6); neonBlue.color.setHex(0x38bdf8); clubWarm.color.setHex(0xffb86c); document.getElementById('music-pill').textContent = 🎵 ${TRACK_NAMES[musicTrackIdx]}; updateHud(); }
+}
+if (playing && effectType) { effectTime -= dt; if (effectTime <= 0) { effectType = null; effectTime = 0; } updateHud(); }
+​const drunkSway = (currentRoom !== 'cinema' && effectType === 'drunk') ? Math.sin(now * 0.004) * 0.05 : 0;
+camera.rotation.order = 'YXZ'; camera.rotation.y = yaw + drunkSway * 0.4; camera.rotation.x = pitch; camera.rotation.z = drunkSway;
+​if (playing && !inLaneMode && !anyModalOpen()) {
+if (ptrId !== null && (now - startTime) > 220 && Math.hypot(lastX - startX, lastY - startY) < 32) {
+holdWalking = true;
+}
+const fwd = ((keys['KeyW'] || keys['ArrowUp'] || holdWalking) ? 1 : 0) - ((keys['KeyS'] || keys['ArrowDown']) ? 1 : 0);
+const side = ((keys['KeyD'] || keys['ArrowRight']) ? 1 : 0) - ((keys['KeyA'] || keys['ArrowLeft']) ? 1 : 0);
+if (fwd || side) {
+if (currentRoom === 'cinema' && cinemaSeated) standUpFromCinemaSeat();
+const v = new THREE.Vector3(side, 0, -fwd).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).multiplyScalar(3.6 * dt);
+if (currentRoom === 'bowling') { camera.position.x = Math.max(-HALL_W / 2 + 0.9, Math.min(HALL_W / 2 - 0.9, camera.position.x + v.x)); camera.position.z = Math.max(-17.0, Math.min(20.0, camera.position.z + v.z)); }
+else if (currentRoom === 'casino') { camera.position.x = Math.max(CASINO_X - 9.0, Math.min(CASINO_X + 9.0, camera.position.x + v.x)); camera.position.z = Math.max(CASINO_Z - 8.6, Math.min(CASINO_Z + 8.8, camera.position.z + v.z)); }
+else if (currentRoom === 'cinema') {
+camera.position.x = Math.max(CINEMA_X - CINEMA_W / 2 + 1.0, Math.min(CINEMA_X + CINEMA_W / 2 - 1.0, camera.position.x + v.x));
+camera.position.z = Math.max(cFrontZ + 4.5, Math.min(cBackZ - 1.4, camera.position.z + v.z));
+const t = Math.max(0, Math.min(1, (camera.position.z - (cFrontZ + 10.5)) / (8 * 2.65)));
+camera.position.y = 2.65 + t * 4.75;
+}
+}
+}
+​if (ballRolling && activeBall) {
+if (ballSpinX) ballVel.x += ballSpinX * dt;
+activeBall.position.addScaledVector(ballVel, dt); activeBall.rotation.x -= ballVel.z * dt * 3;
+const lane = currentLane();
+for (const p of lane.pins) {
+if (p.visible && !p.userData.down && Math.hypot(activeBall.position.x - p.position.x, activeBall.position.z - p.position.z) < 0.24) {
+p.userData.down = true; knockedThisThrow++;
+p.userData.vx = (p.position.x - activeBall.position.x) * 8 + (Math.random() - 0.5) * 2;
+p.userData.vz = ballVel.z * 0.55; p.userData.vr = (Math.random() > 0.5 ? 1 : -1) * 9;
+}
+}
+for (const p of lane.pins) {
+if (p.visible && p.userData.down) {
+p.position.x += p.userData.vx * dt; p.position.z += p.userData.vz * dt;
+p.rotation.x -= p.userData.vr * dt; p.userData.vx *= 0.94; p.userData.vz *= 0.94;
+}
+}
+if (activeBall.position.z < LANE_Z_END + 0.15) finishThrow();
+}
+​if (returnAnim) {
+returnAnim.t += dt * 0.72;
+const ease = 1 - Math.pow(1 - Math.min(1, returnAnim.t), 2);
+returnAnim.ball.position.lerpVectors(returnAnim.from, returnAnim.to, ease);
+returnAnim.ball.rotation.x += dt * 11 * (1 - ease * 0.7);
+if (returnAnim.t >= 1) returnAnim = null;
+}
+​for (const s of seatedDrinkers) {
+s.guest.rotation.y = s.baseRotY + Math.sin(now * 0.002 + s.phase) * 0.2;
+if (s.drinks) s.guest.userData.parts.armR.rotation.x = -Math.max(0, Math.sin(now * 0.0016 + s.phase)) * 0.6;
+}
+​for (const v of cinemaViewers) {
+v.mesh.rotation.y = Math.PI + Math.sin(now * 0.0008 + v.phase) * 0.05;
+v.mesh.userData.parts.armR.rotation.x = -0.35 + Math.sin(now * 0.0022 + v.phase) * 0.08;
+}
+​for (const npc of [...npcWalkers, ...casinoWalkers]) {
+npc.position.x += npc.userData.dir * npc.userData.speed * dt; npc.rotation.y = npc.userData.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+if (npc.position.x > npc.userData.maxX) npc.userData.dir = -1; if (npc.position.x < npc.userData.minX) npc.userData.dir = 1;
+const parts = npc.userData?.parts; if (!parts) continue;
+const swing = Math.sin(now * 0.008 + npc.userData.phase) * 0.42;
+parts.legL.rotation.x = swing; parts.legR.rotation.x = -swing; parts.kneeL.rotation.x = Math.max(0, -swing * 0.65); parts.kneeR.rotation.x = Math.max(0, swing * 0.65); parts.armL.rotation.x = -swing * 0.7; parts.armR.rotation.x = swing * 0.7;
+}
+​if (playing && currentRoom === 'bowling' && endModal.style.display !== 'flex') {
+rivalTimer -= dt;
+if (rivalTimer <= 0) {
+rivalTimer = 14 + Math.random() * 5;
+const diff = laneDifficulties[currentLaneIdx] || DIFFICULTIES[1];
+const pts = Math.random() < diff.strikeChance ? 10 : (diff.minPts + Math.floor(Math.random() * (diff.maxPts - diff.minPts + 1)));
+const l = currentLane(); l.rivalTotal += pts;
+playPinStrikeSound(pts); speakLine(pts === 10 ? 'Страйк у соперника!' : Соперник сбил ${pts}.); updateHud();
+}
+}
+​if (currentRoom === 'cinema') {
+if (cinemaVideo.readyState >= 2) cinemaVideoTex.needsUpdate = true;
+const pulse = 22 + Math.sin(now * 0.003) * 3.5;
+screenGlow.intensity = pulse;
+screenSpot.intensity = pulse * 2.6;
+}
+​renderer.render(scene, camera);
+}
+requestAnimationFrame(loop);
+​addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+</script>
 </body>
 </html>
