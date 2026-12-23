@@ -48,14 +48,11 @@
     button.btn.spin-on { background: rgba(190, 24, 93, 0.95); border-color: #f472b6; color: #fff; }
     button.btn:active { transform: scale(0.96); }
 
-    /* Единственный нативный фрейм потока в кинотеатре */
+    /* Скрытый источник потока для 3D VideoTexture на экране кинотеатра */
     #cinema-frame {
-      position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
-      width: min(92vw, 720px); aspect-ratio: 16 / 9; z-index: 14; display: none;
-      background: #000; border: 2px solid rgba(147, 197, 253, 0.55); border-radius: 10px;
-      overflow: hidden; box-shadow: 0 10px 32px rgba(0,0,0,0.75);
+      position: fixed; width: 1px; height: 1px; opacity: 0; pointer-events: none; overflow: hidden; z-index: 1;
     }
-    #cinema-video { width: 100%; height: 100%; display: block; background: #000; object-fit: contain; }
+    #cinema-video { width: 100%; height: 100%; display: block; }
 
     #bar-modal, #end-modal, #roulette-modal, #slot-modal, #poker-modal {
       position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none;
@@ -196,7 +193,7 @@
   </div>
 
   <div id="cinema-frame">
-    <video id="cinema-video" controls playsinline></video>
+    <video id="cinema-video" playsinline crossorigin="anonymous"></video>
   </div>
 
   <div id="toast"></div>
@@ -551,13 +548,40 @@
     }
 
     // ==================== КИНОТЕАТР ====================
-    const cinemaFloorMat = new THREE.MeshStandardMaterial({ color: 0x160912, roughness: 0.95 });
-    const cinemaWallMat = new THREE.MeshStandardMaterial({ color: 0x120e1a, roughness: 0.92 });
-    const cinemaSeatMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.75 });
-    const cinemaFrameMat = new THREE.MeshStandardMaterial({ color: 0x090b12, roughness: 0.5, metalness: 0.4 });
+    const cinemaFloorMat = new THREE.MeshStandardMaterial({ color: 0x22141e, roughness: 0.92 });
+    const cinemaWallMat = new THREE.MeshStandardMaterial({ color: 0x1f1b2e, roughness: 0.88 });
+    const cinemaSeatMat = new THREE.MeshStandardMaterial({ color: 0x8f1d28, roughness: 0.72 });
+    const cinemaFrameMat = new THREE.MeshStandardMaterial({ color: 0x141826, roughness: 0.5, metalness: 0.35 });
 
     const cFrontZ = CINEMA_Z - CINEMA_L / 2;
     const cBackZ = CINEMA_Z + CINEMA_L / 2;
+
+    // Приглушённое реалистичное освещение кинозала
+    const cinemaHemi = new THREE.HemisphereLight(0x9fb4e8, 0x3b232e, 0.85);
+    scene.add(cinemaHemi);
+
+    const sconceBulbMat = new THREE.MeshBasicMaterial({ color: 0xffdfb0 });
+    for (const side of [-1, 1]) {
+      for (const zOff of [7, 17, 27]) {
+        const sx = CINEMA_X + side * (CINEMA_W / 2 - 0.35);
+        const sz = cFrontZ + zOff;
+        const sconce = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.42, 0.24), sconceBulbMat);
+        sconce.position.set(sx, 6.2, sz);
+        scene.add(sconce);
+        const wallLight = new THREE.PointLight(0xffcb8a, 5.5, 16, 1.35);
+        wallLight.position.set(sx - side * 0.6, 6.1, sz);
+        scene.add(wallLight);
+      }
+    }
+
+    const stepLightMat = new THREE.MeshBasicMaterial({ color: 0xfde68a });
+    for (const aisleX of [-2.0, 2.0]) {
+      for (let r = 0; r < 8; r++) {
+        const stepLamp = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.14), stepLightMat);
+        stepLamp.position.set(CINEMA_X + aisleX, r * 0.68 + 0.18, cFrontZ + 10.5 + r * 2.65);
+        scene.add(stepLamp);
+      }
+    }
 
     const slopeGeo = new THREE.PlaneGeometry(CINEMA_W, CINEMA_L);
     const slopeFloor = new THREE.Mesh(slopeGeo, cinemaFloorMat);
@@ -573,22 +597,25 @@
     addWall(0.4, 12.0, CINEMA_L, CINEMA_X - CINEMA_W / 2, 5.8, CINEMA_Z, cinemaWallMat);
     addWall(0.4, 12.0, CINEMA_L, CINEMA_X + CINEMA_W / 2, 5.8, CINEMA_Z, cinemaWallMat);
 
-    const screenGlow = new THREE.PointLight(0x93c5fd, 18, 42, 1.15);
+    const screenGlow = new THREE.PointLight(0x93c5fd, 16, 42, 1.15);
     screenGlow.position.set(CINEMA_X, 5.4, cFrontZ + 3.6);
     scene.add(screenGlow);
 
     const cinemaFrame = document.getElementById('cinema-frame');
     const cinemaVideo = document.getElementById('cinema-video');
 
+    const cinemaVideoTex = new THREE.VideoTexture(cinemaVideo);
+    cinemaVideoTex.colorSpace = THREE.SRGBColorSpace;
+    cinemaVideoTex.minFilter = THREE.LinearFilter;
+    cinemaVideoTex.magFilter = THREE.LinearFilter;
+
     const SCREEN_W = 16.4, SCREEN_H = 8.2, SCREEN_Y = 5.6, SCREEN_Z = cFrontZ + 0.55;
-    const screenBorder = new THREE.Mesh(new THREE.BoxGeometry(SCREEN_W + 0.7, SCREEN_H + 0.7, 0.25), cinemaFrameMat);
+    const screenBorder = new THREE.Mesh(new THREE.BoxGeometry(SCREEN_W + 0.55, SCREEN_H + 0.55, 0.22), cinemaFrameMat);
     screenBorder.position.set(CINEMA_X, SCREEN_Y, SCREEN_Z - 0.14);
     scene.add(screenBorder);
 
-    const screenMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(SCREEN_W, SCREEN_H),
-      new THREE.MeshBasicMaterial({ color: 0x05070d })
-    );
+    const screenMat = new THREE.MeshBasicMaterial({ map: cinemaVideoTex, color: 0xffffff, toneMapped: false });
+    const screenMesh = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN_W, SCREEN_H), screenMat);
     screenMesh.position.set(CINEMA_X, SCREEN_Y, SCREEN_Z + 0.02);
     scene.add(screenMesh);
 
@@ -659,7 +686,6 @@
     }
 
     function startCinemaStreamFrom16s() {
-      cinemaFrame.style.display = 'block';
       cinemaVideo.muted = false;
       cinemaVideo.volume = Math.max(0, Math.min(1, masterVol));
       if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
@@ -675,7 +701,6 @@
     }
 
     function stopCinemaStream() {
-      cinemaFrame.style.display = 'none';
       if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
       try { cinemaVideo.pause(); cinemaVideo.removeAttribute('src'); cinemaVideo.load(); } catch {}
     }
@@ -1556,7 +1581,8 @@
       }
 
       if (currentRoom === 'cinema') {
-        screenGlow.intensity = 16 + Math.sin(now * 0.003) * 2.5;
+        if (cinemaVideo.readyState >= 2) cinemaVideoTex.needsUpdate = true;
+        screenGlow.intensity = 14 + Math.sin(now * 0.003) * 2.2;
       }
 
       renderer.render(scene, camera);
