@@ -586,7 +586,6 @@
     const cFrontZ = CINEMA_Z - CINEMA_L / 2;
     const cBackZ = CINEMA_Z + CINEMA_L / 2;
 
-    // Приглушённый свет: основной поток идёт со стороны экрана вглубь зала, спины зрителей остаются тёмными
     const cinemaHemi = new THREE.HemisphereLight(0x6e86c4, 0x140c12, 0.22);
     scene.add(cinemaHemi);
 
@@ -695,8 +694,7 @@
             0xe8b990,
             0x1c1917
           );
-          // Спина закрыта спинкой кресла, голова возвышается над спинкой
-          seatHumanOnChair(viewer, sx, tierY + 0.66, rz + 0.06, Math.PI, -0.84);
+          seatHumanOnChair(viewer, sx, tierY + 0.66, rz + 0.14, Math.PI, -0.58);
           scene.add(viewer);
           cinemaViewers.push({ mesh: viewer, phase: r * 1.1 + c * 0.7 });
         }
