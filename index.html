@@ -48,20 +48,14 @@
     button.btn.spin-on { background: rgba(190, 24, 93, 0.95); border-color: #f472b6; color: #fff; }
     button.btn:active { transform: scale(0.96); }
 
-    /* Родной видео-фрейм (включается по кнопке/двойному тапу, без кастомных ползунков) */
-    #native-video-wrap {
-      position: fixed; inset: 12% 6%; z-index: 28; display: none;
-      flex-direction: column; background: #05070d; border: 2px solid rgba(147, 197, 253, 0.6);
-      border-radius: 12px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.85);
+    /* Единственный нативный фрейм потока в кинотеатре */
+    #cinema-frame {
+      position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+      width: min(92vw, 720px); aspect-ratio: 16 / 9; z-index: 14; display: none;
+      background: #000; border: 2px solid rgba(147, 197, 253, 0.55); border-radius: 10px;
+      overflow: hidden; box-shadow: 0 10px 32px rgba(0,0,0,0.75);
     }
-    #native-video-bar {
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 6px 10px; background: #0f172a; font-size: 12px; color: #e2e8f0;
-    }
-    #native-video-close {
-      background: #334155; color: #fff; border: none; border-radius: 6px; padding: 4px 10px; font-weight: 700; cursor: pointer;
-    }
-    #cinema-video { width: 100%; height: 100%; background: #000; object-fit: contain; }
+    #cinema-video { width: 100%; height: 100%; display: block; background: #000; object-fit: contain; }
 
     #bar-modal, #end-modal, #roulette-modal, #slot-modal, #poker-modal {
       position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none;
@@ -201,11 +195,7 @@
     </div>
   </div>
 
-  <div id="native-video-wrap">
-    <div id="native-video-bar">
-      <span>🎬 Экран кинотеатра</span>
-      <button id="native-video-close" type="button">Закрыть</button>
-    </div>
+  <div id="cinema-frame">
     <video id="cinema-video" controls playsinline></video>
   </div>
 
@@ -587,21 +577,8 @@
     screenGlow.position.set(CINEMA_X, 5.4, cFrontZ + 3.6);
     scene.add(screenGlow);
 
-    const nativeVideoWrap = document.getElementById('native-video-wrap');
+    const cinemaFrame = document.getElementById('cinema-frame');
     const cinemaVideo = document.getElementById('cinema-video');
-    const nativeVideoClose = document.getElementById('native-video-close');
-
-    const posterCanvas = document.createElement('canvas');
-    posterCanvas.width = 1024; posterCanvas.height = 512;
-    const pctx = posterCanvas.getContext('2d');
-    pctx.fillStyle = '#0b1020'; pctx.fillRect(0, 0, 1024, 512);
-    pctx.strokeStyle = '#38bdf8'; pctx.lineWidth = 8; pctx.strokeRect(16, 16, 992, 480);
-    pctx.fillStyle = '#f8fafc'; pctx.font = 'bold 48px sans-serif'; pctx.textAlign = 'center';
-    pctx.fillText('НАЖМИ НА ЭКРАН — ОТКРЫТЬ ПЛЕЕР', 512, 240);
-    pctx.fillStyle = '#94a3b8'; pctx.font = '28px sans-serif';
-    pctx.fillText('Мстители: Доктор Дум', 512, 300);
-    const screenTex = new THREE.CanvasTexture(posterCanvas);
-    screenTex.colorSpace = THREE.SRGBColorSpace;
 
     const SCREEN_W = 16.4, SCREEN_H = 8.2, SCREEN_Y = 5.6, SCREEN_Z = cFrontZ + 0.55;
     const screenBorder = new THREE.Mesh(new THREE.BoxGeometry(SCREEN_W + 0.7, SCREEN_H + 0.7, 0.25), cinemaFrameMat);
@@ -610,12 +587,10 @@
 
     const screenMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(SCREEN_W, SCREEN_H),
-      new THREE.MeshBasicMaterial({ map: screenTex })
+      new THREE.MeshBasicMaterial({ color: 0x05070d })
     );
     screenMesh.position.set(CINEMA_X, SCREEN_Y, SCREEN_Z + 0.02);
-    screenMesh.userData = { interactType: 'cinema_screen_tap' };
     scene.add(screenMesh);
-    clickableObjects.push(screenMesh);
 
     const cinemaExitDoor = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.2, 0.26), doorWoodMat);
     cinemaExitDoor.position.set(CINEMA_X, 5.4, cBackZ - 0.35);
@@ -677,45 +652,37 @@
     let hlsInstance = null;
     let cinemaSeated = false;
     let musicPausedByCinema = false;
-    let cinemaMoveTimer = 0;
 
-    function openNativeCinemaPlayer() {
-      nativeVideoWrap.style.display = 'flex';
+    function seekAndPlayFrom16s() {
+      try { cinemaVideo.currentTime = 16; } catch {}
+      cinemaVideo.play().catch(() => {});
+    }
+
+    function startCinemaStreamFrom16s() {
+      cinemaFrame.style.display = 'block';
       cinemaVideo.muted = false;
       cinemaVideo.volume = Math.max(0, Math.min(1, masterVol));
-      if (!cinemaVideo.src && !hlsInstance) {
-        if (window.Hls && window.Hls.isSupported()) {
-          hlsInstance = new window.Hls({ enableWorker: true });
-          hlsInstance.loadSource(CINEMA_STREAM_URL);
-          hlsInstance.attachMedia(cinemaVideo);
-          hlsInstance.on(window.Hls.Events.MANIFEST_PARSED, () => {
-            try { cinemaVideo.currentTime = 16; } catch {}
-            cinemaVideo.play().catch(() => {});
-          });
-        } else {
-          cinemaVideo.src = CINEMA_STREAM_URL;
-          cinemaVideo.play().catch(() => {});
-        }
+      if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
+      if (window.Hls && window.Hls.isSupported()) {
+        hlsInstance = new window.Hls({ enableWorker: true });
+        hlsInstance.loadSource(CINEMA_STREAM_URL);
+        hlsInstance.attachMedia(cinemaVideo);
+        hlsInstance.on(window.Hls.Events.MANIFEST_PARSED, seekAndPlayFrom16s);
       } else {
-        cinemaVideo.play().catch(() => {});
+        cinemaVideo.src = CINEMA_STREAM_URL;
+        cinemaVideo.addEventListener('loadedmetadata', seekAndPlayFrom16s, { once: true });
       }
     }
 
     function stopCinemaStream() {
-      nativeVideoWrap.style.display = 'none';
+      cinemaFrame.style.display = 'none';
       if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
       try { cinemaVideo.pause(); cinemaVideo.removeAttribute('src'); cinemaVideo.load(); } catch {}
     }
 
-    nativeVideoClose.onclick = () => {
-      nativeVideoWrap.style.display = 'none';
-      try { cinemaVideo.pause(); } catch {}
-    };
-
     function enterCinemaRoom() {
       currentRoom = 'cinema';
       inLaneMode = false;
-      cinemaMoveTimer = 0;
       throwUI.style.display = 'none';
       document.getElementById('hud').style.display = 'none';
       document.getElementById('toast').style.display = 'none';
@@ -731,12 +698,12 @@
 
       camera.position.set(CINEMA_X, 6.2, cBackZ - 3.6);
       yaw = 0; pitch = 0.06;
+      startCinemaStreamFrom16s();
     }
 
     function exitCinemaRoom() {
       stopCinemaStream();
       cinemaSeated = false;
-      cinemaMoveTimer = 0;
       document.getElementById('hud').style.display = 'flex';
 
       if (musicPausedByCinema) {
@@ -1055,7 +1022,7 @@
     function updateChips(delta) { chips = Math.max(0, chips + delta); localStorage.setItem('bowl_chips', String(chips)); chipsPill.textContent = `Фишки: ${chips}`; }
 
     const roulModal = document.getElementById('roulette-modal'), slotModal = document.getElementById('slot-modal'), pokerModal = document.getElementById('poker-modal');
-    function anyModalOpen() { return barModal.style.display === 'flex' || endModal.style.display === 'flex' || roulModal.style.display === 'flex' || slotModal.style.display === 'flex' || pokerModal.style.display === 'flex' || nativeVideoWrap.style.display === 'flex'; }
+    function anyModalOpen() { return barModal.style.display === 'flex' || endModal.style.display === 'flex' || roulModal.style.display === 'flex' || slotModal.style.display === 'flex' || pokerModal.style.display === 'flex'; }
 
     const CHIP_DENOMS = [5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
     const BET_DENOMS_10_100 = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
@@ -1448,23 +1415,30 @@
     addEventListener('keydown', e => keys[e.code] = true); addEventListener('keyup', e => keys[e.code] = false);
     document.getElementById('start-door').onclick = () => { initAudio(); document.getElementById('start-overlay').style.display = 'none'; playing = true; updateHud(); speakLine('Добро пожаловать в боулинг клуб!'); };
 
-    let ptrId = null, startX = 0, startY = 0, startTime = 0, lastX = 0, lastY = 0;
-    renderer.domElement.addEventListener('pointerdown', e => { if (!playing || anyModalOpen()) return; ptrId = e.pointerId; startX = lastX = e.clientX; startY = lastY = e.clientY; startTime = performance.now(); });
-    renderer.domElement.addEventListener('pointermove', e => { if (!playing || e.pointerId !== ptrId) return; const dx = e.clientX - lastX, dy = e.clientY - lastY; if (!inLaneMode) { yaw -= dx * 0.0038; pitch = Math.max(-1.05, Math.min(1.05, pitch - dy * 0.0038)); } lastX = e.clientX; lastY = e.clientY; });
+    let ptrId = null, startX = 0, startY = 0, startTime = 0, lastX = 0, lastY = 0, holdWalking = false;
+    renderer.domElement.addEventListener('pointerdown', e => {
+      if (!playing || anyModalOpen()) return;
+      ptrId = e.pointerId; startX = lastX = e.clientX; startY = lastY = e.clientY; startTime = performance.now();
+      holdWalking = false;
+    });
+    renderer.domElement.addEventListener('pointermove', e => {
+      if (!playing || e.pointerId !== ptrId) return;
+      const dx = e.clientX - lastX, dy = e.clientY - lastY;
+      if (!inLaneMode) { yaw -= dx * 0.0038; pitch = Math.max(-1.05, Math.min(1.05, pitch - dy * 0.0038)); }
+      lastX = e.clientX; lastY = e.clientY;
+    });
     renderer.domElement.addEventListener('pointerup', e => {
       if (!playing || e.pointerId !== ptrId) return;
       const dtMs = Math.max(40, performance.now() - startTime), totalDy = startY - e.clientY, totalDx = e.clientX - startX;
+      const wasHoldWalk = holdWalking;
+      holdWalking = false;
       if (inLaneMode && !ballRolling && totalDy > 55) launchBall(Math.min(16.5, Math.max(6.2, (totalDy / dtMs) * 14)), Math.max(-2.2, Math.min(2.2, (totalDx / innerWidth) * 6.5)));
-      else if (!inLaneMode && Math.hypot(totalDx, totalDy) < 22 && dtMs < 420) {
+      else if (!inLaneMode && !wasHoldWalk && Math.hypot(totalDx, totalDy) < 22 && dtMs < 420) {
         const obj = pickObjectAtClient(e.clientX, e.clientY), t = obj?.userData.interactType;
         if (t === 'ball') enterLaneMode(obj);
         else if (t === 'bartender') barModal.style.display = 'flex';
         else if (t === 'to_cinema') enterCinemaRoom();
         else if (t === 'exit_cinema') exitCinemaRoom();
-        else if (t === 'cinema_screen_tap') {
-          cinemaMoveTimer = 1.0;
-          openNativeCinemaPlayer();
-        }
         else if (t === 'cinema_seat') {
           const seat = cinemaSeats[obj.userData.seatIdx];
           if (seat && !seat.occupied) {
@@ -1482,6 +1456,7 @@
       }
       ptrId = null;
     });
+    renderer.domElement.addEventListener('pointercancel', () => { ptrId = null; holdWalking = false; });
 
     updateHud();
     let prev = performance.now();
@@ -1504,9 +1479,10 @@
       camera.rotation.order = 'YXZ'; camera.rotation.y = yaw + drunkSway * 0.4; camera.rotation.x = pitch; camera.rotation.z = drunkSway;
 
       if (playing && !inLaneMode && !anyModalOpen()) {
-        if (currentRoom === 'cinema' && cinemaMoveTimer > 0) cinemaMoveTimer = Math.max(0, cinemaMoveTimer - dt);
-        const cinemaTapWalk = (currentRoom === 'cinema' && cinemaMoveTimer > 0) ? 1 : 0;
-        const fwd = ((keys['KeyW'] || keys['ArrowUp'] || cinemaTapWalk) ? 1 : 0) - ((keys['KeyS'] || keys['ArrowDown']) ? 1 : 0);
+        if (ptrId !== null && (now - startTime) > 220 && Math.hypot(lastX - startX, lastY - startY) < 32) {
+          holdWalking = true;
+        }
+        const fwd = ((keys['KeyW'] || keys['ArrowUp'] || holdWalking) ? 1 : 0) - ((keys['KeyS'] || keys['ArrowDown']) ? 1 : 0);
         const side = ((keys['KeyD'] || keys['ArrowRight']) ? 1 : 0) - ((keys['KeyA'] || keys['ArrowLeft']) ? 1 : 0);
         if (fwd || side) {
           if (currentRoom === 'cinema' && cinemaSeated) standUpFromCinemaSeat();
