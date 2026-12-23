@@ -7,7 +7,7 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
     html, body { width: 100%; height: 100%; overflow: hidden; background: #090b14; font-family: system-ui, -apple-system, sans-serif; color: #f1f5f9; }
-    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; position: relative; z-index: 5; }
 
     #hud {
       position: fixed; top: 10px; left: 10px; right: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 7px; z-index: 12; pointer-events: none;
@@ -49,10 +49,9 @@
     button.btn:active { transform: scale(0.96); }
 
     #cinema-screen-frame {
-      position: fixed; left: 0; top: 0; width: 100px; height: 60px;
-      z-index: 8; display: none; pointer-events: none;
-      transform-origin: 0 0; border-radius: 6px; overflow: hidden;
-      box-shadow: 0 0 60px rgba(148, 197, 255, 0.25); background: #000;
+      position: fixed; inset: 0; width: 100vw; height: 100vh;
+      z-index: 4; display: none; pointer-events: none;
+      background: #000; overflow: hidden;
     }
     #cinema-video { width: 100%; height: 100%; object-fit: cover; display: block; background: #000; }
 
@@ -206,7 +205,6 @@
   </div>
 
   <div id="cinema-ui">
-    <button class="btn" id="cinema-stand-btn" style="display:none;">Встать с места</button>
     <button class="btn" id="cinema-exit-btn">Выйти из кинотеатра</button>
   </div>
 
@@ -318,7 +316,7 @@
     const PIN_DECK_Z = LANE_Z_END + 0.9, BALL_R = 0.108, LANE_XS = [-5.6, -2.8, 0.0, 2.8, 5.6];
     const HALL_W = 26;
     const CASINO_X = 46, CASINO_Z = 2;
-    const CINEMA_X = 0, CINEMA_Z = -68, CINEMA_W = 18, CINEMA_L = 34;
+    const CINEMA_X = 0, CINEMA_Z = -68, CINEMA_W = 20, CINEMA_L = 36;
     const CINEMA_STREAM_URL = 'https://o11.anwap.be/ohls/2dpG2qsUD8rplH2PsCV9uQ/1798137776/Mstiteli_Doktor_Dum-49330_(anwap.org).m3u8';
 
     const BALL_PALETTE = [
@@ -402,7 +400,7 @@
     const camera = new THREE.PerspectiveCamera(68, innerWidth / innerHeight, 0.08, 160);
     camera.position.set(0, 1.65, 6.2);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setSize(innerWidth, innerHeight);
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -541,7 +539,7 @@
     }
 
     function seatHumanOnChair(human, x, y, z, rotY) {
-      human.position.set(x, y - 0.38, z); human.rotation.y = rotY;
+      human.position.set(x, y - 0.34, z); human.rotation.y = rotY;
       const p = human.userData.parts;
       p.legL.rotation.x = -Math.PI / 2; p.legR.rotation.x = -Math.PI / 2;
       p.kneeL.rotation.x = Math.PI / 2; p.kneeR.rotation.x = Math.PI / 2;
@@ -560,84 +558,89 @@
       ch.position.set(x, 0, z); ch.rotation.y = rotY; scene.add(ch);
     }
 
-    // ==================== КИНОТЕАТР (ДЛИННЫЙ ЗАЛ + ЭКРАН-ФРЕЙМ + ЗРИТЕЛИ) ====================
+    // ==================== КИНОТЕАТР (УКЛОН ЗАЛА + БОЛЬШОЙ ЭКРАН-ФРЕЙМ + ЗРИТЕЛИ) ====================
     const cinemaFloorMat = new THREE.MeshStandardMaterial({ color: 0x160912, roughness: 0.95 });
     const cinemaWallMat = new THREE.MeshStandardMaterial({ color: 0x120e1a, roughness: 0.92 });
     const cinemaSeatMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.75 });
     const cinemaFrameMat = new THREE.MeshStandardMaterial({ color: 0x090b12, roughness: 0.5, metalness: 0.4 });
 
-    const cinemaFloor = new THREE.Mesh(new THREE.BoxGeometry(CINEMA_W, 0.2, CINEMA_L), cinemaFloorMat);
-    cinemaFloor.position.set(CINEMA_X, -0.1, CINEMA_Z); scene.add(cinemaFloor);
-    const cinemaCeil = new THREE.Mesh(new THREE.BoxGeometry(CINEMA_W, 0.2, CINEMA_L), cinemaWallMat);
-    cinemaCeil.position.set(CINEMA_X, 7.6, CINEMA_Z); scene.add(cinemaCeil);
-
     const cFrontZ = CINEMA_Z - CINEMA_L / 2;
     const cBackZ = CINEMA_Z + CINEMA_L / 2;
-    addWall(CINEMA_W, 7.8, 0.4, CINEMA_X, 3.8, cFrontZ, cinemaWallMat);
-    addWall(CINEMA_W, 7.8, 0.4, CINEMA_X, 3.8, cBackZ, cinemaWallMat);
-    addWall(0.4, 7.8, CINEMA_L, CINEMA_X - CINEMA_W / 2, 3.8, CINEMA_Z, cinemaWallMat);
-    addWall(0.4, 7.8, CINEMA_L, CINEMA_X + CINEMA_W / 2, 3.8, CINEMA_Z, cinemaWallMat);
+
+    // Наклонный пол зала (каждый ряд дальше от экрана выше, уклон как в кинотеатре)
+    const slopeGeo = new THREE.PlaneGeometry(CINEMA_W, CINEMA_L);
+    const slopeFloor = new THREE.Mesh(slopeGeo, cinemaFloorMat);
+    slopeFloor.rotation.x = -Math.PI / 2 + 0.11;
+    slopeFloor.position.set(CINEMA_X, 1.55, CINEMA_Z);
+    scene.add(slopeFloor);
+
+    const cinemaCeil = new THREE.Mesh(new THREE.BoxGeometry(CINEMA_W, 0.2, CINEMA_L), cinemaWallMat);
+    cinemaCeil.position.set(CINEMA_X, 10.6, CINEMA_Z); scene.add(cinemaCeil);
+
+    addWall(CINEMA_W, 11.0, 0.4, CINEMA_X, 5.4, cFrontZ, cinemaWallMat);
+    addWall(CINEMA_W, 11.0, 0.4, CINEMA_X, 5.4, cBackZ, cinemaWallMat);
+    addWall(0.4, 11.0, CINEMA_L, CINEMA_X - CINEMA_W / 2, 5.4, CINEMA_Z, cinemaWallMat);
+    addWall(0.4, 11.0, CINEMA_L, CINEMA_X + CINEMA_W / 2, 5.4, CINEMA_Z, cinemaWallMat);
 
     // Боковая подсветка ступеней
     const stepLightMat = new THREE.MeshBasicMaterial({ color: 0xf43f5e });
-    for (let rz = cFrontZ + 9; rz < cBackZ - 2; rz += 2.6) {
+    for (let r = 0; r < 8; r++) {
+      const rz = cFrontZ + 10.5 + r * 2.65;
+      const tierY = r * 0.42;
       for (const side of [-1, 1]) {
-        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 1.9), stepLightMat);
-        strip.position.set(CINEMA_X + side * (CINEMA_W / 2 - 0.35), 0.35, rz);
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 2.0), stepLightMat);
+        strip.position.set(CINEMA_X + side * (CINEMA_W / 2 - 0.35), tierY + 0.35, rz);
         scene.add(strip);
       }
     }
 
     // Свет от экрана
-    const screenGlow = new THREE.PointLight(0x93c5fd, 16, 36, 1.15);
-    screenGlow.position.set(CINEMA_X, 3.6, cFrontZ + 3.2);
+    const screenGlow = new THREE.PointLight(0x93c5fd, 18, 42, 1.15);
+    screenGlow.position.set(CINEMA_X, 4.8, cFrontZ + 3.6);
     scene.add(screenGlow);
-    const screenAmbient = new THREE.PointLight(0xa5b4fc, 8, 28, 1.2);
-    screenAmbient.position.set(CINEMA_X, 4.2, CINEMA_Z);
-    scene.add(screenAmbient);
 
-    // Рама экрана и 4 угловые точки для проецирования DOM-фрейма (#cinema-screen-frame)
-    const SCREEN_W = 12.6, SCREEN_H = 6.0, SCREEN_Y = 3.85, SCREEN_Z = cFrontZ + 0.55;
-    const screenBorder = new THREE.Mesh(new THREE.BoxGeometry(SCREEN_W + 0.6, SCREEN_H + 0.6, 0.25), cinemaFrameMat);
+    // Большой экран-фрейм (без перекрытия объектов через clip-path по проекциям углов)
+    const SCREEN_W = 16.4, SCREEN_H = 8.4, SCREEN_Y = 4.9, SCREEN_Z = cFrontZ + 0.55;
+    const screenBorder = new THREE.Mesh(new THREE.BoxGeometry(SCREEN_W + 0.7, SCREEN_H + 0.7, 0.25), cinemaFrameMat);
     screenBorder.position.set(CINEMA_X, SCREEN_Y, SCREEN_Z - 0.14);
     scene.add(screenBorder);
 
     const screenCorners3D = [
       new THREE.Vector3(CINEMA_X - SCREEN_W / 2, SCREEN_Y + SCREEN_H / 2, SCREEN_Z),
       new THREE.Vector3(CINEMA_X + SCREEN_W / 2, SCREEN_Y + SCREEN_H / 2, SCREEN_Z),
-      new THREE.Vector3(CINEMA_X - SCREEN_W / 2, SCREEN_Y - SCREEN_H / 2, SCREEN_Z),
-      new THREE.Vector3(CINEMA_X + SCREEN_W / 2, SCREEN_Y - SCREEN_H / 2, SCREEN_Z)
+      new THREE.Vector3(CINEMA_X + SCREEN_W / 2, SCREEN_Y - SCREEN_H / 2, SCREEN_Z),
+      new THREE.Vector3(CINEMA_X - SCREEN_W / 2, SCREEN_Y - SCREEN_H / 2, SCREEN_Z)
     ];
 
     // Дверь выхода из кинотеатра
     const cinemaExitDoor = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.0, 0.24), doorWoodMat);
-    cinemaExitDoor.position.set(CINEMA_X, 1.5, cBackZ - 0.25);
+    cinemaExitDoor.position.set(CINEMA_X, 4.2, cBackZ - 0.35);
     cinemaExitDoor.userData = { interactType: 'exit_cinema' };
     scene.add(cinemaExitDoor); clickableObjects.push(cinemaExitDoor);
 
-    // Ряды кресел и зрители (любое пустое кресло кликабельно — персонаж садится)
+    // Ряды кресел с уклоном и зрители
     const cinemaSeats = [];
     const cinemaViewers = [];
     const viewerColors = [0x38bdf8, 0xf472b6, 0xfacc15, 0x22c55e, 0xa855f7, 0xf97316, 0x64748b, 0xec4899];
-    const rowCols = [-6.2, -4.9, -3.6, -2.3, -1.0, 1.0, 2.3, 3.6, 4.9, 6.2];
+    const rowCols = [-6.8, -5.4, -4.0, -2.6, -1.2, 1.2, 2.6, 4.0, 5.4, 6.8];
 
     for (let r = 0; r < 8; r++) {
-      const rz = cFrontZ + 10.5 + r * 2.55;
-      const tierY = r * 0.22;
-      const riser = new THREE.Mesh(new THREE.BoxGeometry(CINEMA_W - 1.2, tierY + 0.14, 2.45), cinemaFloorMat);
-      riser.position.set(CINEMA_X, (tierY + 0.14) / 2 - 0.05, rz);
+      const rz = cFrontZ + 10.5 + r * 2.65;
+      const tierY = r * 0.42;
+      const riser = new THREE.Mesh(new THREE.BoxGeometry(CINEMA_W - 1.2, tierY + 0.2, 2.55), cinemaFloorMat);
+      riser.position.set(CINEMA_X, (tierY + 0.2) / 2 - 0.05, rz);
       scene.add(riser);
 
       for (let c = 0; c < rowCols.length; c++) {
         const sx = CINEMA_X + rowCols[c];
         const seatGroup = new THREE.Group();
-        const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.14, 0.68), cinemaSeatMat);
+        const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.14, 0.72), cinemaSeatMat);
         cushion.position.set(0, tierY + 0.52, 0);
-        const backrest = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.88, 0.16), cinemaSeatMat);
-        backrest.position.set(0, tierY + 0.96, 0.30);
+        const backrest = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.78, 0.16), cinemaSeatMat);
+        backrest.position.set(0, tierY + 0.90, 0.32);
         backrest.rotation.x = -0.14;
-        const hitBox = new THREE.Mesh(new THREE.BoxGeometry(0.84, 1.2, 0.85), new THREE.MeshBasicMaterial({ visible: false }));
-        hitBox.position.set(0, tierY + 0.72, 0.05);
+        const hitBox = new THREE.Mesh(new THREE.BoxGeometry(0.88, 1.25, 0.9), new THREE.MeshBasicMaterial({ visible: false }));
+        hitBox.position.set(0, tierY + 0.76, 0.05);
         hitBox.userData = { interactType: 'cinema_seat', seatIdx: cinemaSeats.length };
         seatGroup.add(cushion, backrest, hitBox);
         seatGroup.position.set(sx, 0, rz);
@@ -657,7 +660,7 @@
             0xe8b990,
             0x1c1917
           );
-          seatHumanOnChair(viewer, sx, tierY + 0.58, rz - 0.04, Math.PI);
+          seatHumanOnChair(viewer, sx, tierY + 0.66, rz - 0.04, Math.PI);
           scene.add(viewer);
           cinemaViewers.push({ mesh: viewer, phase: r * 1.1 + c * 0.7 });
         }
@@ -667,7 +670,6 @@
     const cinemaScreenFrame = document.getElementById('cinema-screen-frame');
     const cinemaVideo = document.getElementById('cinema-video');
     const cinemaUi = document.getElementById('cinema-ui');
-    const cinemaStandBtn = document.getElementById('cinema-stand-btn');
     let hlsInstance = null;
     let cinemaSeated = false;
     let musicPausedByCinema = false;
@@ -703,7 +705,6 @@
       cinemaUi.style.display = 'flex';
       cinemaScreenFrame.style.display = 'block';
       cinemaSeated = false;
-      cinemaStandBtn.style.display = 'none';
 
       if (!muted) {
         musicPausedByCinema = true;
@@ -713,8 +714,8 @@
       }
       if ('speechSynthesis' in window) try { window.speechSynthesis.cancel(); } catch {}
 
-      camera.position.set(CINEMA_X, 2.35, cBackZ - 3.6);
-      yaw = 0; pitch = 0.09;
+      camera.position.set(CINEMA_X, 5.15, cBackZ - 3.6);
+      yaw = 0; pitch = 0.06;
       startCinemaStream();
     }
 
@@ -723,7 +724,6 @@
       cinemaScreenFrame.style.display = 'none';
       cinemaUi.style.display = 'none';
       cinemaSeated = false;
-      cinemaStandBtn.style.display = 'none';
       document.getElementById('hud').style.display = 'flex';
 
       if (musicPausedByCinema) {
@@ -740,32 +740,30 @@
       speakLine('Вы вернулись в боулинг.');
     }
 
-    document.getElementById('cinema-exit-btn').onclick = exitCinemaRoom;
-    cinemaStandBtn.onclick = () => {
+    function standUpFromCinemaSeat() {
+      if (!cinemaSeated) return;
       cinemaSeated = false;
-      cinemaStandBtn.style.display = 'none';
-      camera.position.set(CINEMA_X, 2.35, cBackZ - 4.0);
-      yaw = 0; pitch = 0.08;
-    };
+      cinemaUi.style.display = 'flex';
+      camera.position.set(CINEMA_X, 5.15, cBackZ - 4.2);
+      yaw = 0; pitch = 0.06;
+    }
+
+    document.getElementById('cinema-exit-btn').onclick = exitCinemaRoom;
 
     function updateCinemaScreenProjection() {
       if (currentRoom !== 'cinema') return;
       const pts = screenCorners3D.map(v => v.clone().project(camera));
-      const allBehind = pts.every(p => p.z > 1);
-      if (allBehind) { cinemaScreenFrame.style.display = 'none'; return; }
+      if (pts.every(p => p.z > 1)) {
+        cinemaScreenFrame.style.display = 'none';
+        return;
+      }
       cinemaScreenFrame.style.display = 'block';
-      const toPx = p => ({
-        x: (p.x * 0.5 + 0.5) * innerWidth,
-        y: (-p.y * 0.5 + 0.5) * innerHeight
+      const coords = pts.map(p => {
+        const x = Math.max(-1500, Math.min(innerWidth + 1500, (p.x * 0.5 + 0.5) * innerWidth));
+        const y = Math.max(-1500, Math.min(innerHeight + 1500, (-p.y * 0.5 + 0.5) * innerHeight));
+        return `${x.toFixed(1)}px ${y.toFixed(1)}px`;
       });
-      const [tl, tr, bl] = pts.map(toPx);
-      const dx = tr.x - tl.x, dy = tr.y - tl.y;
-      const w = Math.max(10, Math.hypot(dx, dy));
-      const h = Math.max(10, Math.hypot(bl.x - tl.x, bl.y - tl.y));
-      const angle = Math.atan2(dy, dx);
-      cinemaScreenFrame.style.width = `${w}px`;
-      cinemaScreenFrame.style.height = `${h}px`;
-      cinemaScreenFrame.style.transform = `translate(${tl.x}px, ${tl.y}px) rotate(${angle}rad)`;
+      cinemaScreenFrame.style.clipPath = `polygon(${coords.join(', ')})`;
     }
 
     function computeBowlingGame(rolls) {
@@ -1473,8 +1471,8 @@
           const seat = cinemaSeats[obj.userData.seatIdx];
           if (seat && !seat.occupied) {
             cinemaSeated = true;
-            cinemaStandBtn.style.display = 'inline-block';
-            camera.position.set(seat.x, seat.y + 0.62, seat.z + 0.08);
+            cinemaUi.style.display = 'none';
+            camera.position.set(seat.x, seat.y + 1.08, seat.z + 0.08);
             yaw = 0; pitch = 0.14;
           }
         }
@@ -1508,15 +1506,21 @@
       const drunkSway = (currentRoom !== 'cinema' && effectType === 'drunk') ? Math.sin(now * 0.004) * 0.05 : 0;
       camera.rotation.order = 'YXZ'; camera.rotation.y = yaw + drunkSway * 0.4; camera.rotation.x = pitch; camera.rotation.z = drunkSway;
 
-      if (playing && !inLaneMode && !cinemaSeated && !anyModalOpen()) {
+      if (playing && !inLaneMode && !anyModalOpen()) {
         if (ptrId !== null && (now - startTime) > 550) holdWalk = true;
         const fwd = ((keys['KeyW'] || keys['ArrowUp'] || holdWalk) ? 1 : 0) - ((keys['KeyS'] || keys['ArrowDown']) ? 1 : 0);
         const side = ((keys['KeyD'] || keys['ArrowRight']) ? 1 : 0) - ((keys['KeyA'] || keys['ArrowLeft']) ? 1 : 0);
         if (fwd || side) {
+          if (currentRoom === 'cinema' && cinemaSeated) standUpFromCinemaSeat();
           const v = new THREE.Vector3(side, 0, -fwd).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).multiplyScalar(3.6 * dt);
           if (currentRoom === 'bowling') { camera.position.x = Math.max(-HALL_W / 2 + 0.9, Math.min(HALL_W / 2 - 0.9, camera.position.x + v.x)); camera.position.z = Math.max(-17.0, Math.min(20.0, camera.position.z + v.z)); }
           else if (currentRoom === 'casino') { camera.position.x = Math.max(CASINO_X - 9.0, Math.min(CASINO_X + 9.0, camera.position.x + v.x)); camera.position.z = Math.max(CASINO_Z - 8.6, Math.min(CASINO_Z + 8.8, camera.position.z + v.z)); }
-          else if (currentRoom === 'cinema') { camera.position.x = Math.max(CINEMA_X - CINEMA_W / 2 + 1.0, Math.min(CINEMA_X + CINEMA_W / 2 - 1.0, camera.position.x + v.x)); camera.position.z = Math.max(cFrontZ + 4.5, Math.min(cBackZ - 1.4, camera.position.z + v.z)); }
+          else if (currentRoom === 'cinema') {
+            camera.position.x = Math.max(CINEMA_X - CINEMA_W / 2 + 1.0, Math.min(CINEMA_X + CINEMA_W / 2 - 1.0, camera.position.x + v.x));
+            camera.position.z = Math.max(cFrontZ + 4.5, Math.min(cBackZ - 1.4, camera.position.z + v.z));
+            const t = Math.max(0, Math.min(1, (camera.position.z - (cFrontZ + 10.5)) / (8 * 2.65)));
+            camera.position.y = 2.15 + t * 3.1;
+          }
         }
       }
 
@@ -1578,7 +1582,7 @@
       }
 
       if (currentRoom === 'cinema') {
-        screenGlow.intensity = 14 + Math.sin(now * 0.003) * 2.5;
+        screenGlow.intensity = 16 + Math.sin(now * 0.003) * 2.5;
       }
 
       renderer.render(scene, camera);
