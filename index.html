@@ -535,24 +535,56 @@
       const shoeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.82 });
 
       function makeLeg(x) {
-        const hip = new THREE.Group(); hip.position.set(x, 0.84, 0);
-        const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.072, 0.42, 10), pantsMat); thigh.position.y = -0.21; hip.add(thigh);
-        const knee = new THREE.Group(); knee.position.set(0, -0.42, 0);
-        const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.056, 0.42, 10), pantsMat); shin.position.y = -0.21;
-        const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.2), shoeMat); shoe.position.set(0, -0.42, 0.05);
+        const hip = new THREE.Group(); hip.position.set(x, 0.82, 0);
+        const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.26, 6, 10), pantsMat);
+        thigh.position.y = -0.19; hip.add(thigh);
+        const knee = new THREE.Group(); knee.position.set(0, -0.38, 0);
+        const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.26, 6, 10), pantsMat);
+        shin.position.y = -0.19;
+        const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.2), shoeMat);
+        shoe.position.set(0, -0.38, 0.05);
         knee.add(shin, shoe); hip.add(knee);
         return { hip, knee };
       }
-      const legL = makeLeg(-0.11), legR = makeLeg(0.11);
-      const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.165, 0.16, 12), pantsMat); pelvis.position.set(0, 0.88, 0);
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.17, 0.56, 12), shirtMat); torso.position.set(0, 1.22, 0);
-      const armGeo = new THREE.CylinderGeometry(0.055, 0.048, 0.52, 8);
-      const armL = new THREE.Mesh(armGeo, shirtMat); armL.position.set(-0.28, 1.18, 0); armL.rotation.z = 0.08;
-      const armR = new THREE.Mesh(armGeo, shirtMat); armR.position.set(0.28, 1.18, 0); armR.rotation.z = -0.08;
-      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.1, 10), skinMat); neck.position.set(0, 1.54, 0);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 14), skinMat); head.scale.set(0.92, 1.08, 0.96); head.position.set(0, 1.71, 0);
-      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.152, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat); hair.position.set(0, 1.73, -0.01);
-      g.add(legL.hip, legR.hip, pelvis, torso, armL, armR, neck, head, hair);
+
+      const legL = makeLeg(-0.105), legR = makeLeg(0.105);
+
+      const pelvis = new THREE.Mesh(new THREE.CapsuleGeometry(0.145, 0.08, 6, 12), pantsMat);
+      pelvis.rotation.z = Math.PI / 2;
+      pelvis.position.set(0, 0.84, 0);
+
+      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.165, 0.34, 8, 14), shirtMat);
+      torso.scale.set(1.12, 1.0, 0.72);
+      torso.position.set(0, 1.18, 0);
+
+      const shoulderL = new THREE.Mesh(new THREE.SphereGeometry(0.068, 10, 8), shirtMat);
+      shoulderL.position.set(-0.20, 1.36, 0);
+      const shoulderR = new THREE.Mesh(new THREE.SphereGeometry(0.068, 10, 8), shirtMat);
+      shoulderR.position.set(0.20, 1.36, 0);
+
+      const armL = new THREE.Group(); armL.position.set(-0.21, 1.36, 0);
+      const armLMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.34, 6, 10), shirtMat);
+      armLMesh.position.y = -0.20;
+      const handL = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), skinMat);
+      handL.position.y = -0.40;
+      armL.add(armLMesh, handL);
+
+      const armR = new THREE.Group(); armR.position.set(0.21, 1.36, 0);
+      const armRMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.34, 6, 10), shirtMat);
+      armRMesh.position.y = -0.20;
+      const handR = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), skinMat);
+      handR.position.y = -0.40;
+      armR.add(armRMesh, handR);
+
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.068, 0.11, 10), skinMat);
+      neck.position.set(0, 1.48, 0);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.135, 16, 14), skinMat);
+      head.scale.set(0.92, 1.06, 0.96);
+      head.position.set(0, 1.66, 0);
+      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.143, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
+      hair.position.set(0, 1.68, -0.01);
+
+      g.add(legL.hip, legR.hip, pelvis, torso, shoulderL, shoulderR, armL, armR, neck, head, hair);
       g.userData.parts = { legL: legL.hip, legR: legR.hip, kneeL: legL.knee, kneeR: legR.knee, armL, armR };
       return g;
     }
@@ -694,7 +726,9 @@
             0xe8b990,
             0x1c1917
           );
-          seatHumanOnChair(viewer, sx, tierY + 0.66, rz + 0.14, Math.PI, -0.58);
+          seatHumanOnChair(viewer, sx, tierY + 0.52, rz - 0.06, Math.PI, -0.78);
+          viewer.userData.parts.armL.rotation.x = -0.75;
+          viewer.userData.parts.armR.rotation.x = -0.75;
           scene.add(viewer);
           cinemaViewers.push({ mesh: viewer, phase: r * 1.1 + c * 0.7 });
         }
@@ -1630,8 +1664,8 @@
       }
 
       for (const v of cinemaViewers) {
-        v.mesh.rotation.y = Math.PI + Math.sin(now * 0.0008 + v.phase) * 0.05;
-        v.mesh.userData.parts.armR.rotation.x = -0.35 + Math.sin(now * 0.0022 + v.phase) * 0.08;
+        v.mesh.rotation.y = Math.PI + Math.sin(now * 0.0008 + v.phase) * 0.03;
+        v.mesh.userData.parts.armR.rotation.x = -0.75 + Math.sin(now * 0.0022 + v.phase) * 0.06;
       }
 
       for (const npc of [...npcWalkers, ...casinoWalkers]) {
