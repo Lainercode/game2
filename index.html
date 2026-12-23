@@ -48,19 +48,20 @@
     button.btn.spin-on { background: rgba(190, 24, 93, 0.95); border-color: #f472b6; color: #fff; }
     button.btn:active { transform: scale(0.96); }
 
-    /* Компактная панель управления потоком в кинотеатре (не перекрывает 3D-сцену) */
-    #cinema-controls {
-      position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%);
-      z-index: 20; display: none; align-items: center; gap: 8px;
-      background: rgba(10, 13, 24, 0.92); border: 1px solid rgba(147, 197, 253, 0.45);
-      padding: 7px 12px; border-radius: 12px; backdrop-filter: blur(8px);
+    /* Родной видео-фрейм (включается по кнопке/двойному тапу, без кастомных ползунков) */
+    #native-video-wrap {
+      position: fixed; inset: 12% 6%; z-index: 28; display: none;
+      flex-direction: column; background: #05070d; border: 2px solid rgba(147, 197, 253, 0.6);
+      border-radius: 12px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.85);
     }
-    #cinema-controls button {
-      background: rgba(30, 41, 59, 0.95); color: #f8fafc; border: 1px solid rgba(255,255,255,0.22);
-      border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+    #native-video-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 6px 10px; background: #0f172a; font-size: 12px; color: #e2e8f0;
     }
-    #cinema-seek { width: 130px; accent-color: #38bdf8; cursor: pointer; }
-    #cinema-time { font-size: 11px; color: #cbd5e1; font-variant-numeric: tabular-nums; min-width: 68px; text-align: center; }
+    #native-video-close {
+      background: #334155; color: #fff; border: none; border-radius: 6px; padding: 4px 10px; font-weight: 700; cursor: pointer;
+    }
+    #cinema-video { width: 100%; height: 100%; background: #000; object-fit: contain; }
 
     #bar-modal, #end-modal, #roulette-modal, #slot-modal, #poker-modal {
       position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none;
@@ -200,13 +201,12 @@
     </div>
   </div>
 
-  <div id="cinema-controls">
-    <button id="cinema-play-btn" type="button">⏸</button>
-    <button id="cinema-back10" type="button">-10с</button>
-    <input id="cinema-seek" type="range" min="0" max="100" value="16" step="1" />
-    <span id="cinema-time">0:16 / 0:00</span>
-    <button id="cinema-fwd10" type="button">+10с</button>
-    <button id="cinema-mute-btn" type="button">🔊</button>
+  <div id="native-video-wrap">
+    <div id="native-video-bar">
+      <span>🎬 Экран кинотеатра</span>
+      <button id="native-video-close" type="button">Закрыть</button>
+    </div>
+    <video id="cinema-video" controls playsinline></video>
   </div>
 
   <div id="toast"></div>
@@ -560,7 +560,7 @@
       ch.position.set(x, 0, z); ch.rotation.y = rotY; scene.add(ch);
     }
 
-    // ==================== КИНОТЕАТР (3D-ЭКРАН НА СТЕНЕ + УСИЛЕННЫЙ УКЛОН + ПОСАДКА В КРЕСЛА) ====================
+    // ==================== КИНОТЕАТР ====================
     const cinemaFloorMat = new THREE.MeshStandardMaterial({ color: 0x160912, roughness: 0.95 });
     const cinemaWallMat = new THREE.MeshStandardMaterial({ color: 0x120e1a, roughness: 0.92 });
     const cinemaSeatMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.75 });
@@ -571,8 +571,8 @@
 
     const slopeGeo = new THREE.PlaneGeometry(CINEMA_W, CINEMA_L);
     const slopeFloor = new THREE.Mesh(slopeGeo, cinemaFloorMat);
-    slopeFloor.rotation.x = -Math.PI / 2 + 0.19;
-    slopeFloor.position.set(CINEMA_X, 2.25, CINEMA_Z);
+    slopeFloor.rotation.x = -Math.PI / 2 + 0.24;
+    slopeFloor.position.set(CINEMA_X, 2.55, CINEMA_Z);
     scene.add(slopeFloor);
 
     const cinemaCeil = new THREE.Mesh(new THREE.BoxGeometry(CINEMA_W, 0.2, CINEMA_L), cinemaWallMat);
@@ -587,13 +587,21 @@
     screenGlow.position.set(CINEMA_X, 5.4, cFrontZ + 3.6);
     scene.add(screenGlow);
 
-    const cinemaVideo = document.createElement('video');
-    cinemaVideo.playsInline = true;
-    cinemaVideo.crossOrigin = 'anonymous';
-    const videoTex = new THREE.VideoTexture(cinemaVideo);
-    videoTex.colorSpace = THREE.SRGBColorSpace;
-    videoTex.minFilter = THREE.LinearFilter;
-    videoTex.magFilter = THREE.LinearFilter;
+    const nativeVideoWrap = document.getElementById('native-video-wrap');
+    const cinemaVideo = document.getElementById('cinema-video');
+    const nativeVideoClose = document.getElementById('native-video-close');
+
+    const posterCanvas = document.createElement('canvas');
+    posterCanvas.width = 1024; posterCanvas.height = 512;
+    const pctx = posterCanvas.getContext('2d');
+    pctx.fillStyle = '#0b1020'; pctx.fillRect(0, 0, 1024, 512);
+    pctx.strokeStyle = '#38bdf8'; pctx.lineWidth = 8; pctx.strokeRect(16, 16, 992, 480);
+    pctx.fillStyle = '#f8fafc'; pctx.font = 'bold 48px sans-serif'; pctx.textAlign = 'center';
+    pctx.fillText('НАЖМИ НА ЭКРАН — ОТКРЫТЬ ПЛЕЕР', 512, 240);
+    pctx.fillStyle = '#94a3b8'; pctx.font = '28px sans-serif';
+    pctx.fillText('Мстители: Доктор Дум', 512, 300);
+    const screenTex = new THREE.CanvasTexture(posterCanvas);
+    screenTex.colorSpace = THREE.SRGBColorSpace;
 
     const SCREEN_W = 16.4, SCREEN_H = 8.2, SCREEN_Y = 5.6, SCREEN_Z = cFrontZ + 0.55;
     const screenBorder = new THREE.Mesh(new THREE.BoxGeometry(SCREEN_W + 0.7, SCREEN_H + 0.7, 0.25), cinemaFrameMat);
@@ -602,7 +610,7 @@
 
     const screenMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(SCREEN_W, SCREEN_H),
-      new THREE.MeshBasicMaterial({ map: videoTex, toneMapped: false })
+      new THREE.MeshBasicMaterial({ map: screenTex })
     );
     screenMesh.position.set(CINEMA_X, SCREEN_Y, SCREEN_Z + 0.02);
     screenMesh.userData = { interactType: 'cinema_screen_tap' };
@@ -625,7 +633,7 @@
 
     for (let r = 0; r < 8; r++) {
       const rz = cFrontZ + 10.5 + r * 2.65;
-      const tierY = r * 0.56;
+      const tierY = r * 0.68;
       const riser = new THREE.Mesh(new THREE.BoxGeometry(CINEMA_W - 1.2, tierY + 0.2, 2.55), cinemaFloorMat);
       riser.position.set(CINEMA_X, (tierY + 0.2) / 2 - 0.05, rz);
       scene.add(riser);
@@ -659,79 +667,50 @@
             0xe8b990,
             0x1c1917
           );
-          seatHumanOnChair(viewer, sx, tierY + 0.66, rz - 0.02, Math.PI, -0.54);
+          seatHumanOnChair(viewer, sx, tierY + 0.66, rz - 0.02, Math.PI, -0.68);
           scene.add(viewer);
           cinemaViewers.push({ mesh: viewer, phase: r * 1.1 + c * 0.7 });
         }
       }
     }
 
-    const cinemaControls = document.getElementById('cinema-controls');
-    const cinemaPlayBtn = document.getElementById('cinema-play-btn');
-    const cinemaBack10 = document.getElementById('cinema-back10');
-    const cinemaFwd10 = document.getElementById('cinema-fwd10');
-    const cinemaSeek = document.getElementById('cinema-seek');
-    const cinemaTime = document.getElementById('cinema-time');
-    const cinemaMuteBtn = document.getElementById('cinema-mute-btn');
     let hlsInstance = null;
     let cinemaSeated = false;
     let musicPausedByCinema = false;
-    let cinemaSeekedTo16 = false;
     let cinemaMoveTimer = 0;
 
-    function fmtSec(s) {
-      if (!Number.isFinite(s) || s < 0) return '0:00';
-      const m = Math.floor(s / 60), sec = Math.floor(s % 60);
-      return `${m}:${String(sec).padStart(2, '0')}`;
-    }
-
-    cinemaVideo.addEventListener('loadedmetadata', () => {
-      cinemaSeek.max = Math.max(1, Math.floor(cinemaVideo.duration || 100));
-      if (!cinemaSeekedTo16) {
-        cinemaSeekedTo16 = true;
-        try { cinemaVideo.currentTime = 16; } catch {}
-      }
-    });
-    cinemaVideo.addEventListener('timeupdate', () => {
-      cinemaSeek.value = String(Math.floor(cinemaVideo.currentTime || 0));
-      cinemaTime.textContent = `${fmtSec(cinemaVideo.currentTime)} / ${fmtSec(cinemaVideo.duration)}`;
-    });
-    cinemaVideo.addEventListener('play', () => { cinemaPlayBtn.textContent = '⏸'; });
-    cinemaVideo.addEventListener('pause', () => { cinemaPlayBtn.textContent = '▶'; });
-
-    cinemaPlayBtn.onclick = () => { if (cinemaVideo.paused) cinemaVideo.play().catch(() => {}); else cinemaVideo.pause(); };
-    cinemaBack10.onclick = () => { try { cinemaVideo.currentTime = Math.max(0, (cinemaVideo.currentTime || 0) - 10); } catch {} };
-    cinemaFwd10.onclick = () => { try { cinemaVideo.currentTime = (cinemaVideo.currentTime || 0) + 10; } catch {} };
-    cinemaSeek.oninput = () => { try { cinemaVideo.currentTime = Number(cinemaSeek.value); } catch {} };
-    cinemaMuteBtn.onclick = () => {
-      cinemaVideo.muted = !cinemaVideo.muted;
-      cinemaMuteBtn.textContent = cinemaVideo.muted ? '🔇' : '🔊';
-    };
-
-    function startCinemaStream() {
-      cinemaSeekedTo16 = false;
+    function openNativeCinemaPlayer() {
+      nativeVideoWrap.style.display = 'flex';
       cinemaVideo.muted = false;
       cinemaVideo.volume = Math.max(0, Math.min(1, masterVol));
-      cinemaMuteBtn.textContent = '🔊';
-      if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
-      if (window.Hls && window.Hls.isSupported()) {
-        hlsInstance = new window.Hls({ enableWorker: true });
-        hlsInstance.loadSource(CINEMA_STREAM_URL);
-        hlsInstance.attachMedia(cinemaVideo);
-        hlsInstance.on(window.Hls.Events.MANIFEST_PARSED, () => {
-          try { cinemaVideo.currentTime = 16; } catch {}
+      if (!cinemaVideo.src && !hlsInstance) {
+        if (window.Hls && window.Hls.isSupported()) {
+          hlsInstance = new window.Hls({ enableWorker: true });
+          hlsInstance.loadSource(CINEMA_STREAM_URL);
+          hlsInstance.attachMedia(cinemaVideo);
+          hlsInstance.on(window.Hls.Events.MANIFEST_PARSED, () => {
+            try { cinemaVideo.currentTime = 16; } catch {}
+            cinemaVideo.play().catch(() => {});
+          });
+        } else {
+          cinemaVideo.src = CINEMA_STREAM_URL;
           cinemaVideo.play().catch(() => {});
-        });
+        }
       } else {
-        cinemaVideo.src = CINEMA_STREAM_URL;
         cinemaVideo.play().catch(() => {});
       }
     }
 
     function stopCinemaStream() {
+      nativeVideoWrap.style.display = 'none';
       if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
       try { cinemaVideo.pause(); cinemaVideo.removeAttribute('src'); cinemaVideo.load(); } catch {}
     }
+
+    nativeVideoClose.onclick = () => {
+      nativeVideoWrap.style.display = 'none';
+      try { cinemaVideo.pause(); } catch {}
+    };
 
     function enterCinemaRoom() {
       currentRoom = 'cinema';
@@ -740,7 +719,6 @@
       throwUI.style.display = 'none';
       document.getElementById('hud').style.display = 'none';
       document.getElementById('toast').style.display = 'none';
-      cinemaControls.style.display = 'flex';
       cinemaSeated = false;
 
       if (!muted) {
@@ -753,12 +731,10 @@
 
       camera.position.set(CINEMA_X, 6.2, cBackZ - 3.6);
       yaw = 0; pitch = 0.06;
-      startCinemaStream();
     }
 
     function exitCinemaRoom() {
       stopCinemaStream();
-      cinemaControls.style.display = 'none';
       cinemaSeated = false;
       cinemaMoveTimer = 0;
       document.getElementById('hud').style.display = 'flex';
@@ -1079,7 +1055,7 @@
     function updateChips(delta) { chips = Math.max(0, chips + delta); localStorage.setItem('bowl_chips', String(chips)); chipsPill.textContent = `Фишки: ${chips}`; }
 
     const roulModal = document.getElementById('roulette-modal'), slotModal = document.getElementById('slot-modal'), pokerModal = document.getElementById('poker-modal');
-    function anyModalOpen() { return barModal.style.display === 'flex' || endModal.style.display === 'flex' || roulModal.style.display === 'flex' || slotModal.style.display === 'flex' || pokerModal.style.display === 'flex'; }
+    function anyModalOpen() { return barModal.style.display === 'flex' || endModal.style.display === 'flex' || roulModal.style.display === 'flex' || slotModal.style.display === 'flex' || pokerModal.style.display === 'flex' || nativeVideoWrap.style.display === 'flex'; }
 
     const CHIP_DENOMS = [5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
     const BET_DENOMS_10_100 = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
@@ -1487,7 +1463,7 @@
         else if (t === 'exit_cinema') exitCinemaRoom();
         else if (t === 'cinema_screen_tap') {
           cinemaMoveTimer = 1.0;
-          if (cinemaVideo.paused) cinemaVideo.play().catch(() => {});
+          openNativeCinemaPlayer();
         }
         else if (t === 'cinema_seat') {
           const seat = cinemaSeats[obj.userData.seatIdx];
@@ -1541,7 +1517,7 @@
             camera.position.x = Math.max(CINEMA_X - CINEMA_W / 2 + 1.0, Math.min(CINEMA_X + CINEMA_W / 2 - 1.0, camera.position.x + v.x));
             camera.position.z = Math.max(cFrontZ + 4.5, Math.min(cBackZ - 1.4, camera.position.z + v.z));
             const t = Math.max(0, Math.min(1, (camera.position.z - (cFrontZ + 10.5)) / (8 * 2.65)));
-            camera.position.y = 2.55 + t * 4.1;
+            camera.position.y = 2.65 + t * 4.75;
           }
         }
       }
